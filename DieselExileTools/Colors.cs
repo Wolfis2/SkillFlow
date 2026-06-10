@@ -11,7 +11,7 @@ public static partial class DXTC {
         public static readonly SColor Text = Color.FromRGBA(255, 255, 255, 178);
 
 
-        public static readonly SColor Panel = Color.FromHSLA(220, .15f, .14f);
+        public static readonly SColor Panel = Color.FromHSLA(220, .15f, .15f);
         public static readonly SColor PanelInnerGlow = Color.FromRGBA(255, 255, 255, 5);
 
         public static readonly SColor PanelHeader = Color.FromHSLA(220, .15f, .24f);

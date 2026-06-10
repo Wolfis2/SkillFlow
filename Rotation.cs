@@ -1,0 +1,35 @@
+﻿using ExileCore2;
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace SkillFlow;
+
+public abstract class BaseRotation {
+    public abstract string Name { get; }
+    public abstract string Author { get; }
+    public abstract string Description { get; }
+
+    protected Plugin Plugin { get; private set; }
+    protected Settings PluginSettings => Plugin.Settings;
+    protected ExileCore2.GameController GameController => Plugin.GameController;
+    protected ExileCore2.Graphics Graphics => Plugin.Graphics;
+    protected BaseRotation(Plugin plugin) {
+        Plugin = plugin;
+    }
+    public object GetSettings() {
+        var field = GetType().GetField("Settings");
+        if (field != null) return field.GetValue(this);
+
+        var prop = GetType().GetProperty("Settings");
+        return prop?.GetValue(this);
+    }
+
+    public abstract void Initialize();
+    public abstract void DrawSettings();
+    public abstract void Render();
+    public abstract RotationAction GetNextAction();
+}
+
+
+

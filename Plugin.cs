@@ -1,9 +1,12 @@
 ﻿using DieselExileTools.Common;
 using DieselExileTools.ExileCore2;
 using ExileCore2;
+using ExileCore2.Shared;
 using ImGuiNET;
 using System.Numerics;
+using System.Reflection;
 using static DieselExileTools.ExileCore2.DXT;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace SkillFlow;
 
@@ -14,10 +17,21 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     private UserInterface UserInterface => _userInterface ??= new UserInterface(this);
 
     private Engine _engine;
-    private Engine Engine => _engine ??= new (this);
+    private Engine Engine => _engine ??= new(this);
 
     private Tooltip _tooltip;
-    private Tooltip Tooltip => _tooltip ??= new (this);
+    private Tooltip Tooltip => _tooltip ??= new(this);
+
+    public Dictionary<string, object> AllRotationSettings { get; set; } = new();
+
+    public string RotationsBackupDirectory => Path.Combine(ConfigDirectory, "RotationsBackup");
+    public string RotationsSourceDirectory ="";
+    public string PluginSourceDirectory = "";
+    public string RotationSettingsFile => Path.Combine(ConfigDirectory, "rotations.json");
+
+
+    private System.Timers.Timer _saveTimer;
+    public bool NeedsRestart { get; set; } = false;
 
     DXT.FloatingToolbar.Button _levelButton;
 
@@ -32,10 +46,16 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     //--| Initialise |--------------------------------------------------------------------------------------------------
     public override bool Initialise() {
         CanUseMultiThreading = true;
+        var myWrapper = PluginManager.Plugins.FirstOrDefault(p => p.Name == this.Name);
+        if (myWrapper != null) {
+            PluginSourceDirectory = Path.GetDirectoryName(myWrapper.SourceProjectPath);
+            RotationsSourceDirectory = Path.Combine(PluginSourceDirectory, "Rotations");
+        }
+
         Initialise_DXT();
         Engine.Initialise();
 
-        LoadRotation();
+        Initialise_Rotations();
         return base.Initialise();
     }
     private void Initialise_DXT() {
@@ -60,7 +80,6 @@ public class Plugin : BaseSettingsPlugin<Settings> {
             Graphics = Graphics,
             Settings = Settings.DXT,
         });
-
         DBug.LogHeader = (width, height) => {
             //DXT.Button.Draw($"{Name}Friendly", ref Settings.DebugFriendlyIcon, new DXT.Button.Options { Label = "Friendly", Width = 80, Height = 22 }); ImGui.SameLine();
             //DXT.Button.Draw($"{Name}Monster", ref Settings.DebugMonsterIcon, new DXT.Button.Options { Label = "Monster", Width = 80, Height = 22 }); ImGui.SameLine();
@@ -72,10 +91,16 @@ public class Plugin : BaseSettingsPlugin<Settings> {
 
         };
     }
+
+    public override void OnClose() {
+        SaveRotationData();
+    }
+
     //--| Draw Settings |-----------------------------------------------------------------------------------------------
     public override void DrawSettings() {
         UserInterface.Draw();
-        if (ActiveRotation != null) ActiveRotation.DrawSettings();
+        if (LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) activeRotation.DrawSettings();
+
     }
     //--| Tick |-------------------------------------------------------------------------------------------------------
     public override void Tick() {
@@ -86,24 +111,126 @@ public class Plugin : BaseSettingsPlugin<Settings> {
         Engine.Render();
         DBug.Render();
         Tooltip.Render();
-        if (ActiveRotation != null) ActiveRotation.Render(GameController, Graphics);
+        
+        if (LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) activeRotation.Render();
     }
 
     //--| Rotations |--------------------------------------------------------------------------------------------------------
-    private BowsAncientsRotation _bowsAncientsRotation;
-    private BowsAncientsRotation BowsAncientsRotation => _bowsAncientsRotation ??= new(this.Settings);
+    public Dictionary<string, BaseRotation> LoadedRotations { get; } = new();
+    private void Initialise_Rotations() {
+        if (!Directory.Exists(ConfigDirectory)) {
+            Directory.CreateDirectory(ConfigDirectory);
+        }
+        _saveTimer = new System.Timers.Timer(30000);
+        _saveTimer.Elapsed += (s, e) => SaveRotationData();
+        _saveTimer.AutoReset = true;
+        _saveTimer.Enabled = true;
 
-    private Dictionary<string, IRotation> _rotationMenu;
-    private Dictionary<string, IRotation> RotationMenu => _rotationMenu ??= new() {
-        { "Bows: Ancients", BowsAncientsRotation },
-        //{ "Volcanic Fissure", VolcanicRotation }
-    };
+        LoadFromFile();
+        CheckForMissingRepoFolders();
+        LoadRotations();
+    }
+    public void SaveRotationData() {
+        try {
+            string json = Newtonsoft.Json.JsonConvert.SerializeObject(AllRotationSettings, Newtonsoft.Json.Formatting.Indented);
 
-    public IRotation ActiveRotation;
-
-    public void LoadRotation() {
-        ActiveRotation = BowsAncientsRotation;
+            using (var fs = new FileStream(RotationSettingsFile, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+            using (var sw = new StreamWriter(fs)) {
+                sw.Write(json);
+            }
+        }
+        catch (Exception) { /* Fail silently */ }
     }
 
+    private void CheckForMissingRepoFolders() {
+        // 1. Strictly using your property name: RotationBackupFolderPah
+        if (!Directory.Exists(RotationsBackupDirectory)) return;
+
+        foreach (string backupRepoFolder in Directory.GetDirectories(RotationsBackupDirectory)) {
+            string folderName = Path.GetFileName(backupRepoFolder);
+
+            // 2. Double safety: checking your Settings.InstalledRotations
+            if (!Settings.InstalledRotations.Any(r => r.Name == folderName)) continue;
+
+            string activeRepoPath = Path.Combine(RotationsSourceDirectory, folderName);
+
+            if (!Directory.Exists(activeRepoPath)) {
+                Directory.CreateDirectory(activeRepoPath);
+                foreach (string file in Directory.GetFiles(backupRepoFolder, "*", SearchOption.AllDirectories)) {
+                    string relativePath = file.Substring(backupRepoFolder.Length + 1);
+                    string destPath = Path.Combine(activeRepoPath, relativePath);
+                    Directory.CreateDirectory(Path.GetDirectoryName(destPath));
+                    File.Copy(file, destPath, true);
+                }
+
+                // 3. Flagging the restart for the UI
+                NeedsRestart = true;
+                DBug.Log($"Restored active repo folder: {folderName}", true);
+            }
+        }
+    }
+    private void LoadFromFile() {
+        if (File.Exists(RotationSettingsFile)) {
+            try {
+                string json = File.ReadAllText(RotationSettingsFile);
+                AllRotationSettings = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, object>>(json)
+                                     ?? new Dictionary<string, object>();
+            }
+            catch (Exception ex) {
+                DBug.Log($"Failed to load settings file: {ex.Message}", false);
+                AllRotationSettings = new Dictionary<string, object>();
+            }
+        }
+    }
+    private void LoadRotations() {
+
+        LoadedRotations.Clear();
+        var rotationTypes = Assembly.GetExecutingAssembly()
+            .GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(BaseRotation)) && !t.IsAbstract);
+
+        foreach (var type in rotationTypes) {
+            try {
+                if (Activator.CreateInstance(type, new object[] { this }) is BaseRotation rotation) {
+                    object liveSettingsInstance = rotation.GetSettings();
+
+                    if (liveSettingsInstance != null) {
+                        // CHANGE: Use your local dictionary, not the one in Settings
+                        if (AllRotationSettings.TryGetValue(rotation.Name, out var savedData)) {
+                            if (savedData != null) {
+                                var safeSettings = new Newtonsoft.Json.JsonSerializerSettings {
+                                    Error = (sender, args) => {
+                                        args.ErrorContext.Handled = true;
+                                        DBug.Log($"Ignored stale setting: {args.ErrorContext.Error.Message}", true);
+                                    }
+                                };
+
+                                string json = Newtonsoft.Json.JsonConvert.SerializeObject(savedData);
+                                Newtonsoft.Json.JsonConvert.PopulateObject(json, liveSettingsInstance, safeSettings);
+                            }
+                        }
+                        // CHANGE: Store it in your local dictionary
+                        AllRotationSettings[rotation.Name] = liveSettingsInstance;
+                    }
+
+                    rotation.Initialize();
+                    LoadedRotations[rotation.Name] = rotation;
+                }
+            }
+            catch (Exception ex) {
+                DBug.Log($"Failed to load rotation {type.Name}: {ex}", false);
+            }
+        }
+
+        // Logic for SelectedRotationName can stay in Settings as it is a UI state
+        if (!string.IsNullOrEmpty(Settings.SelectedRotationName) &&
+            !LoadedRotations.ContainsKey(Settings.SelectedRotationName)) {
+            Settings.SelectedRotationName = LoadedRotations.Count > 0 ? LoadedRotations.Keys.First() : null;
+        }
+
+        if (string.IsNullOrEmpty(Settings.SelectedRotationName) && LoadedRotations.Count > 0) {
+            Settings.SelectedRotationName = LoadedRotations.Keys.First();
+        }
+    }
 
 }

@@ -72,11 +72,11 @@ public sealed class Engine : PluginModule {
         return;
     }
 
-    public void Tick() {
+    public void Tick_old() {
         if (!Settings.RunInHideout && GameController.Area.CurrentArea.IsHideout) return;
 
         if (GameController == null) return;
-        if (Plugin.ActiveRotation == null) return;
+        //if (Plugin.ActiveRotation == null) return;
 
         var player = GameController.Player;
         if (player == null || !player.IsValid) return;
@@ -96,7 +96,7 @@ public sealed class Engine : PluginModule {
             if ( actor.Animation == AnimationE.DodgeRoll || actor.Animation == AnimationE.DodgeRollBack) _inputLockoutTimer = 50;
         }
         else {
-            _latestActionData = Plugin.ActiveRotation.GetNextAction(GameController);
+            //_latestActionData = Plugin.ActiveRotation.GetNextAction(GameController);
 
             if (_latestActionData != null && _latestActionData.Key != Keys.None) {
                 ExecuteInputBehavior(_latestActionData);
@@ -104,6 +104,50 @@ public sealed class Engine : PluginModule {
             }
         }
     }
+    public void Tick() {
+        if (!Settings.RunInHideout && GameController.Area.CurrentArea.IsHideout) return;
+        if (GameController == null) return;
+
+        // 1. Grab the active rotation from your new LoadedRotations dictionary
+        if (!Plugin.LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) return;
+
+        var player = GameController.Player;
+        if (player == null || !player.IsValid) return;
+
+        if (player.TryGetComponent<Player>(out var playerComp)) {
+            // Updated to use the local activeRotation context if needed, or keep your plugin tracker
+            Plugin.SetButtonLevel(playerComp.Level);
+        }
+
+        if (!player.TryGetComponent<Actor>(out var actor)) return;
+
+        int elapsedMs = (int)_frameStopwatch.ElapsedMilliseconds;
+        _frameStopwatch.Restart();
+
+        // Optional telemetry update hook if you add it to BaseRotation later
+        // activeRotation.UpdateTelemetry(player, entities);
+
+        if (_inputLockoutTimer > 0) {
+            _inputLockoutTimer -= elapsedMs;
+
+            // Reset lockout safely if the player is actively rolling/dodging in PoE2
+            // Note: ExileCore2 typically maps these to AnimationE.Dodge or AnimationE.DodgeRoll
+            if (actor.Animation == AnimationE.DodgeRoll || actor.Animation == AnimationE.DodgeRollBack) {
+                _inputLockoutTimer = 50;
+            }
+        }
+        else {
+            // 2. Call the updated parameterless execution method
+            _latestActionData = activeRotation.GetNextAction();
+
+            if (_latestActionData != null && _latestActionData.Key != Keys.None) {
+                ExecuteInputBehavior(_latestActionData);
+                _inputLockoutTimer = _latestActionData.LockoutDuration;
+            }
+        }
+    }
+
+
 
     private void ExecuteInputBehavior(RotationAction action) {
         switch (action.Behavior) {
