@@ -15,6 +15,7 @@ public sealed class Tooltip : PluginModule {
     public Tooltip(Plugin plugin) : base(plugin) { }
 
     public void Render() {
+        if (!Settings.WeaponTooltip) return;
 
         var hoverItem = GameController.Game.IngameState.UIHover ?.AsObject<HoverItemIcon>();
         if (hoverItem == null) return;

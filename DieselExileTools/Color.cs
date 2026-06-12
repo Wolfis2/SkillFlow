@@ -54,6 +54,10 @@ public static partial class Extensions {
         return (hVal, sVal, lVal, aVal);
     }
 
+    public static string ToColorCode(this SColor c) {
+        return $"|c{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
+    }
+
     public static string ToHEX(this SColor color) {
         // If alpha is fully opaque, output #RRGGBB
         if (color.A == 255)

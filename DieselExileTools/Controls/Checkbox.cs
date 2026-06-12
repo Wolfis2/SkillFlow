@@ -31,12 +31,23 @@ public static partial class DXT {
 
             public Tooltip.Options? Tooltip { get; set; }
         }
-        public static bool Draw(string uniqueId, ref bool value, string tooltip) {
-            return Draw(uniqueId, ref value, new Options {
-                Tooltip = Tooltip.BasicOptions(tooltip)
-            });
+
+
+        public static bool Draw(string str_id, ref bool value) {
+            return Draw(str_id, string.Empty, ref value);
         }
-        public static bool Draw(string uniqueId, ref bool value, Options? options = null) {
+
+        public static bool Draw(string str_id, string tooltip, ref bool value) {
+            var label = str_id.Contains("##") ? str_id.Split(new[] { "##" }, StringSplitOptions.None)[0] : str_id;
+            var cleanId = str_id.Contains("##") ? str_id.Split(new[] { "##" }, StringSplitOptions.None)[1] : str_id;
+
+            var options = new Options { Label = label };
+            if (!string.IsNullOrWhiteSpace(tooltip)) options.Tooltip = Tooltip.BasicOptions(tooltip);
+
+            return Draw(cleanId, ref value, options);
+        }
+
+        public static bool Draw(string uniqueId, ref bool value, Options options) {
             if (string.IsNullOrEmpty(uniqueId)) throw new ArgumentException("uniqueId cannot be null or empty", nameof(uniqueId));
             options ??= new Options();
 
