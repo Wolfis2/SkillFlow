@@ -678,7 +678,7 @@ public class BowsRoTA_Rotation : BaseRotation {
             return new RotationAction(SS.Skill_FreezingSalvo.Name, "!Debuff_Frozen", Settings.FreezingSalvo_Key, SS.Skill_FreezingSalvo.CastTime);
         }
         // LIGHTNING RODS
-        if (SS.Targets.IsNearbyAllowed(profileSettings.LightningRod)) {
+        if (SS.Targets.IsNearbyAllowed(profileSettings.LightningRod) && SS.Skill_LightningRod.CanBeUsed) {
             // BARRAGE
             if (!SS.Buff_Barrage.IsActive && SS.Skill_Barrage.CanBeUsed) {
                 return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
