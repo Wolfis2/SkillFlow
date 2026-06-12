@@ -6,11 +6,15 @@ using ExileCore2.PoEMemory.MemoryObjects;
 using ExileCore2.Shared.Enums;
 using ExileCore2.Shared.Helpers;
 using ImGuiNET;
+using Newtonsoft.Json.Linq;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
+using static DieselExileTools.ExileCore2.DXT.Tooltip;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
+using SVector4 = System.Numerics.Vector4;
 
 namespace SkillFlow;
 
@@ -25,21 +29,31 @@ public class BowsRoTA_Rotation : BaseRotation {
 
     //~~~~~| SETTINGS |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     public DefaultSettings Settings = new DefaultSettings();
+
+    public class RaritySettings {
+        public bool Normal;
+        public bool Magic;
+        public bool Rare;
+        public bool Unique;        
+    }
     public class ProfileSettings {
         public bool SettingsOpen = true;
-        public bool TornadoShot = true;
-        public bool BarrageSnipe = true;
-        public bool BarrageIceTipped = false;
-        public bool FrostBomb = true;
-        public bool IceTipArrow = true;
-        public bool FreezingMark = true;
-        public bool FreezingMarkBuff = true;
-        public bool FreezingSalvo = true;
-        public bool LightningRod = true;
-        public int RodRequiredCount = 2;
-        public int BarragedRodRequiredCount = 3;
-        public bool AnyMonster_IceTipArrow = true;
-        public bool AnyMonster_FreezingMark = true;
+
+        public RaritySettings BarrageSnipe = new();
+        public RaritySettings BarrageIceTipped = new();
+        public RaritySettings BarrageIceShot = new();
+        public RaritySettings FrostBomb = new();
+
+        public RaritySettings IceTipped = new();
+        public RaritySettings TornadoShot = new();
+        public RaritySettings FreezingMark = new();
+        public RaritySettings FreezingMarkBuff = new();
+
+        public RaritySettings FreezingSalvo = new();
+        public RaritySettings LightningRod = new();
+
+        public int RodRequiredCount = 0;
+        public int BarragedRodRequiredCount = 0;
     }
     public class DefaultSettings {
         public bool RotationSettingsOpen = true;
@@ -69,30 +83,55 @@ public class BowsRoTA_Rotation : BaseRotation {
         public Keys FreezingMark_Key = Keys.F;
         public Keys TornadoShot_Key = Keys.R;
 
-        // Defaults
-        public ProfileSettings[] Profiles = new ProfileSettings[] {
-        new(),  // 1
-        new() { // 2
-            TornadoShot = false,
-            BarrageSnipe = false,
-            BarrageIceTipped = true,
-            RodRequiredCount = 1,
-            BarragedRodRequiredCount = 2,
-        },
-        new() { // 3
-            TornadoShot = false,
-            BarrageSnipe = false,
-            FrostBomb = false,
-            FreezingSalvo = false,
-            LightningRod = false,
-            RodRequiredCount = 1,
-            BarragedRodRequiredCount = 2,
-            AnyMonster_IceTipArrow = false,
-        },
-    };
+        public ProfileSettings[] Profiles = [
+            // Profile 1 Defaults
+            new() {
+                BarrageSnipe     = new() { Unique = true },
+                BarrageIceTipped = new() { },
+                BarrageIceShot   = new() { },
+                FrostBomb        = new() { Rare = true, Unique = true },
+                IceTipped        = new() { Normal = true, Magic = true, Rare = true, Unique = true },
+                FreezingMark     = new() { Rare = true, Unique = true },
+                FreezingMarkBuff = new() { Normal = true, Magic = true, Rare = true, Unique = true },
+                TornadoShot      = new() { Rare = true, Unique = true },
+                FreezingSalvo    = new() { Rare = true, Unique = true },
+                LightningRod     = new() { Rare = true, Unique = true },
 
+                RodRequiredCount = 2,
+                BarragedRodRequiredCount = 3,
+            },
+            // Profile 2 Defaults
+            new() {
+                BarrageSnipe     = new() { },
+                BarrageIceTipped = new() { Unique = true },
+                BarrageIceShot   = new() { },
+                FrostBomb        = new() { Rare = true, Unique = true},
+                IceTipped        = new() { Magic = true, Rare = true, Unique = true},
+                FreezingMark     = new() { Rare = true, Unique = true },
+                FreezingMarkBuff = new() { Normal = true, Magic = true, Rare = true, Unique = true },
+                TornadoShot      = new() { Rare = true, Unique = true},
+                FreezingSalvo    = new() { },
+                LightningRod     = new() { },
 
+                RodRequiredCount = 1,
+                BarragedRodRequiredCount = 2,
+            },
+            new() { // 3
+                BarrageSnipe     = new() { },
+                BarrageIceTipped = new() { },
+                BarrageIceShot   = new() { },
+                FrostBomb        = new() { Unique = true },
+                IceTipped        = new() { Rare = true, Unique = true },
+                FreezingMark     = new() { Rare = true, Unique = true },
+                FreezingMarkBuff = new() { },
+                TornadoShot      = new() { Rare = true, Unique = true },
+                FreezingSalvo    = new() { Normal = true, Magic = true, Rare = true, Unique = true },
+                LightningRod     = new() { },
 
+                RodRequiredCount = 1,
+                BarragedRodRequiredCount = 2,
+            },
+        ];
     }
     
     [DllImport("user32.dll")]
@@ -125,6 +164,32 @@ public class BowsRoTA_Rotation : BaseRotation {
         ImGui.SameLine();
         ImGui.TextColored(DXTC.Colors.Text.ToImguiVec4(), description);
     }
+
+    public static void DrawSkillTargetRow(string id, RaritySettings settings, string title, string description) {
+
+        void DrawCheckbox(string suffix, ref bool val, SVector4 color, string tooltip) {
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1.0f);
+            ImGui.PushStyleColor(ImGuiCol.Border, color);
+            ImGui.PushStyleColor(ImGuiCol.CheckMark, color);
+
+            ImGui.Checkbox($"##{id}_{suffix}", ref val);
+
+            ImGui.PopStyleColor(2);
+            ImGui.PopStyleVar();
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(tooltip);
+            ImGui.SameLine();
+        }
+
+        DrawCheckbox("norm", ref settings.Normal, SColor.White.ToImguiVec4(), "Use on Normal Target");
+        DrawCheckbox("mag", ref settings.Magic, DXTC.Palettes.Material.LightBlue.LightBlueA700.Color.ToImguiVec4(), "Use on Magic Target");
+        DrawCheckbox("rare", ref settings.Rare, DXTC.Colors.ControlYellow.ToImguiVec4(), "Use on Rare Target");
+        DrawCheckbox("uniq", ref settings.Unique, DXTC.Palettes.Material.Orange.OrangeA700.Color.ToImguiVec4(), "Use on Unique Target");
+
+        ImGui.TextColored(DXTC.Colors.TextYellow.ToImguiVec4(), title);
+        ImGui.SameLine();
+        ImGui.TextColored(DXTC.Colors.Text.ToImguiVec4(), description);
+    }
+
     public override void DrawSettings() {
 
         if (DXT.CollapsingHeader("Rotation Settings", ref Settings.RotationSettingsOpen)) {
@@ -193,25 +258,26 @@ public class BowsRoTA_Rotation : BaseRotation {
             if (DXT.CollapsingHeader($"Profile {i + 1} Settings", ref profile.SettingsOpen)) {
                 ImGui.Indent();
 
-                DrawSkillCheckbox($"{prefix}_BarrageSnipe", ref profile.BarrageSnipe, "Barrage + Snipe:", "Use Barrage to set up a Snipe when a Rare or Unique target is frozen.");
-                DrawSkillCheckbox($"{prefix}_BarrageIceTipped", ref profile.BarrageIceTipped, "Barrage + Ice Shot:", "Use Barrage to empower Ice Shot when the Ice Tipped Arrows buff is active.");
-                DrawSkillCheckbox($"{prefix}_FrostBomb", ref profile.FrostBomb, "Frost Bomb:", "Use Frost Bomb when a Rare or Unique target has no Elemental Exposure.");
-                DrawSkillCheckbox($"{prefix}_IceTipArrow", ref profile.IceTipArrow, "Ice Tipped Arrows:", "Use Ice Tipped Arrows if the buff is not active.");
-                DrawSkillCheckbox($"{prefix}_FreezingMark", ref profile.FreezingMark, "Freezing Mark:", "Apply Freezing Mark when a Rare or Unique target does not have the debuff.");
-                DrawSkillCheckbox($"{prefix}_FreezingMarkBuff", ref profile.FreezingMarkBuff, "Freezing Mark Buff:", "Use Freezing Mark when the player buff is not active.");
-                DrawSkillCheckbox($"{prefix}_TornadoShot", ref profile.TornadoShot, "Tornado Shot:", "Use Tornado Shot when a Rare or Unique target is near the cursor.");
-                DrawSkillCheckbox($"{prefix}_FreezingSalvo", ref profile.FreezingSalvo, "Freezing Salvo:", "Use Freezing Salvo when a Rare or Unique target is not frozen and salvo has more than 8 seals.");
-                DrawSkillCheckbox($"{prefix}_LightningRod", ref profile.LightningRod, "Lightning Rod:", "Deploy Lightning Rods, using Barrage to empower them when available.");
+                DrawSkillTargetRow($"{prefix}_BarrageSnipe", profile.BarrageSnipe, "Barrage + Snipe:", "Use Barrage to set up a Snipe on frozen targets");
+                DrawSkillTargetRow($"{prefix}_BarrageIceTipped", profile.BarrageIceTipped, "Barrage + Ice Tipped:", "Use Barrage for empowered Ice Shot when Ice Tipped Arrows is active");
+                DrawSkillTargetRow($"{prefix}_BarrageIceShot", profile.BarrageIceShot, "Barrage + Ice Shot:", "Use Barrage for empowered Ice Shot");
+
+                DrawSkillTargetRow($"{prefix}_FrostBomb", profile.FrostBomb, "Frost Bomb:", "Use Frost Bomb on targets with no Elemental Exposure.");
+                
+                DrawSkillTargetRow($"{prefix}_IceTipArrow", profile.IceTipped, "Ice Tipped Arrows:", "Use Ice Tipped Arrows if the buff is not active.");
+
+                DrawSkillTargetRow($"{prefix}_FreezingMark", profile.FreezingMark, "Freezing Mark:", "Apply Freezing Mark when a target does not have the debuff.");
+                DrawSkillTargetRow($"{prefix}_FreezingMarkBuff", profile.FreezingMarkBuff, "Freezing Mark Buff:", "Use Freezing Mark when the player buff is not active.");
+
+                DrawSkillTargetRow($"{prefix}_TornadoShot", profile.TornadoShot, "Tornado Shot:", "Use Tornado Shot when a selected target type is near the cursor.");
+
+                DrawSkillTargetRow($"{prefix}_FreezingSalvo", profile.FreezingSalvo, "Freezing Salvo:", "Use Freezing Salvo when a selected target type is not frozen and salvo has more than 8 seals.");
+                DrawSkillTargetRow($"{prefix}_LightningRod", profile.LightningRod, "Lightning Rod:", "Deploy Lightning Rods when a selected target type is range of cursor (uses Barrage to empower them when available)");
 
                 ImGui.PushItemWidth(100);
                 ImGui.SliderInt($"{prefix}_RodRequiredCount", ref profile.RodRequiredCount, 1, 10); ImGui.SameLine(); ImGui.Text("Rod Count");
                 ImGui.SliderInt($"{prefix}_BarragedRodRequiredCount", ref profile.BarragedRodRequiredCount, 1, 10); ImGui.SameLine(); ImGui.Text("Barraged Rod Count");
                 ImGui.PopItemWidth();
-
-                ImGui.Separator();
-
-                DrawSkillCheckbox($"{prefix}_LesserMonster_IceTipArrow", ref profile.AnyMonster_IceTipArrow, "Ice Tipped Arrows:", "Use Ice Tipped Arrows when the buff is not active regardless of target.");
-                DrawSkillCheckbox($"{prefix}_UseFreezingMark", ref profile.AnyMonster_FreezingMark, "Freezing Mark:", "Apply Freezing Mark to any targeted monster when the player buff is not active.");
 
                 ImGui.Unindent();
             }
@@ -279,11 +345,77 @@ public class BowsRoTA_Rotation : BaseRotation {
             Duration = buff.Timer;
         }
     }
+    private struct Targets {
+        private bool _targetExists;
+        private MonsterRarity _targetRarity;
+
+
+        // RANGE (Everything else)
+        private int _normalCount;
+        private int _magicCount;
+        private int _rareCount;
+        private int _uniqueCount;
+
+        public void Reset() {
+            _targetExists = false;
+            _targetRarity = MonsterRarity.White;
+            _normalCount = 0;
+            _magicCount = 0;
+            _rareCount = 0;
+            _uniqueCount = 0;
+        }
+
+        public void UpdateTarget(MonsterRarity rarity) {
+            _targetExists = true;
+            _targetRarity = rarity;
+        }
+
+        public void UpdateNearby(MonsterRarity rarity) {
+            switch (rarity) {
+                case MonsterRarity.White: _normalCount++; break;
+                case MonsterRarity.Magic: _magicCount++; break;
+                case MonsterRarity.Rare: _rareCount++; break;
+                case MonsterRarity.Unique: _uniqueCount++; break;
+            }
+        }
+
+        public bool IsTargetAllowed(RaritySettings settings) {
+            if (!_targetExists) return false;
+
+            return _targetRarity switch {
+                MonsterRarity.White => settings.Normal,
+                MonsterRarity.Magic => settings.Magic,
+                MonsterRarity.Rare => settings.Rare,
+                MonsterRarity.Unique => settings.Unique,
+                _ => false
+            };
+        }
+
+        public bool IsNearbyAllowed(RaritySettings settings) {
+            if (_normalCount > 0 && settings.Normal) return true;
+            if (_magicCount > 0 && settings.Magic) return true;
+            if (_rareCount > 0 && settings.Rare) return true;
+            if (_uniqueCount > 0 && settings.Unique) return true;
+            return false;
+        }
+
+        // Properties
+        public bool TargetExists => _targetExists;
+        public bool TargetIsRareOrHigher => _targetExists && _targetRarity >= MonsterRarity.Rare;
+        public bool TargetIsRare => _targetExists && _targetRarity == MonsterRarity.Rare;
+        public bool TargetIsUnique => _targetExists && _targetRarity == MonsterRarity.Unique;
+
+        public int InRangeCount => _normalCount + _magicCount + _rareCount + _uniqueCount;
+        public bool RareOrHigher_InRange => (_rareCount + _uniqueCount) > 0;
+        public bool Unique_InRange => _uniqueCount > 0;
+
+    }
+
     private class RotationSnapshot {
         private readonly Dictionary<FieldInfo, object> _defaults;
         private readonly Dictionary<string, Skill> _skillById;
         private readonly Dictionary<string, Buff> _buffById;
-        private static readonly HashSet<string> _greaterTargetBossNames = new() {
+        private static readonly HashSet<string> _targetRadiusFixBossNames = new() {
             "Zalmarath, the Colossus",
         };
 
@@ -307,10 +439,10 @@ public class BowsRoTA_Rotation : BaseRotation {
         public Skill Skill_FreezingMark = new("Freezing Mark", "FreezingMarkPlayer", 1);
         public Skill Skill_TornadoShot = new("Tornado Shot", "TornadoShotPlayer");
 
-        public bool MonsterTargetted = false;
-        public bool MonsterGreaterTargetted = false;
         public int ActiveRodCount = 0;
         public bool ActiveTornado = false;
+
+        public Targets Targets = new();
 
         public RotationSnapshot() {
             var fields = GetType().GetFields(BindingFlags.Public | BindingFlags.Instance);
@@ -346,6 +478,7 @@ public class BowsRoTA_Rotation : BaseRotation {
                 if (_buffById.TryGetValue(buff.Name, out var b)) b.Set(buff);
             }
         }
+
         public void SnapshotEntities(GameController gameController, DefaultSettings settings) {
             var entities = gameController.Entities;
             var cursorGridPos = gameController.IngameState.ServerData.WorldMousePosition.WorldToGrid();
@@ -359,33 +492,37 @@ public class BowsRoTA_Rotation : BaseRotation {
                 if (entity.Type == EntityType.Monster) {
                     if (entity.IsDead || entity.IsHidden || !entity.IsHostile) continue;
 
-                    float distanceToCursor = Vector2.Distance(entity.GridPos, cursorGridPos);
-                    if (distanceToCursor > 50) continue;
-                    float targetRadius = _greaterTargetBossNames.Contains(entity.RenderName)
-                        ? 40
-                        : settings.TargetCursorRadius;
+                    float distance = Vector2.Distance(entity.GridPos, cursorGridPos);
+                    float targetRadius = _targetRadiusFixBossNames.Contains(entity.RenderName) ? 40 : settings.TargetCursorRadius;
 
-                    bool isTargeted = distanceToCursor < targetRadius;
-                    bool isGreaterTargeted = isTargeted && entity.Rarity >= MonsterRarity.Rare;
+                    if (distance > targetRadius) continue;
+                    Targets.UpdateNearby(entity.Rarity);
 
-                    if (isTargeted) MonsterTargetted = true;
-                    if (isGreaterTargeted) MonsterGreaterTargetted = true;
+                    bool isTargetted = entity.GetComponent<Targetable>().isTargeted;
 
-                    foreach (var buff in entity.Buffs) {
-                        if (buff.Name == Debuff_FreezingMark.ID) {
-                            Debuff_FreezingMark.Set(buff);
-                            continue;
+                    if (isTargetted) {
+                        Targets.UpdateTarget(entity.Rarity);
+
+                        if (Targets.TargetIsRareOrHigher) {
+                            foreach (var buff in entity.Buffs) {
+                                if (buff.Name == Debuff_FreezingMark.ID) {
+                                    Debuff_FreezingMark.Set(buff);
+                                    continue;
+                                }
+                                if (_buffById.TryGetValue(buff.Name, out var b)) b.Set(buff);
+                            }
                         }
-                        if (isGreaterTargeted && _buffById.TryGetValue(buff.Name, out var b))
-                            b.Set(buff);
                     }
                     continue;
                 }
+
+                // Tornado/Rod logic remains separate
                 if (!ActiveTornado && checkTornados && entity.Type == EntityType.MiscellaneousObjects &&
                     entity.Path == "Metadata/MiscellaneousObjects/TornadoShotTornado" &&
                     Vector2.Distance(entity.GridPos, cursorGridPos) <= settings.TornadoCursorRadius) {
                     ActiveTornado = true;
                 }
+
                 if (checkRods && entity.Type == EntityType.MiscellaneousObjects &&
                     entity.Path.Contains("LightningRod") &&
                     Vector2.Distance(entity.GridPos, cursorGridPos) <= settings.RodCursorRadius) {
@@ -393,6 +530,8 @@ public class BowsRoTA_Rotation : BaseRotation {
                 }
             }
         }
+
+
 
         public void Monitor() {
             foreach (var skill in _skillById.Values) {
@@ -405,19 +544,37 @@ public class BowsRoTA_Rotation : BaseRotation {
                 DBug.Monitor("Buffs", buff.Name + ", Charges:", buff.Charges);
             }
 
-            DBug.Monitor("Target", "Targetted", MonsterTargetted);
-            DBug.Monitor("Target", "GreaterTargetted", MonsterGreaterTargetted);
-            DBug.Monitor("Target", "ActiveRodCount", ActiveRodCount);
-            DBug.Monitor("Target", "ActiveTornado", ActiveTornado);
+            DBug.Monitor("Targets", ".TargetExists", Targets.TargetExists);
+            DBug.Monitor("Targets", ".TargetIsRareOrHigher", Targets.TargetIsRareOrHigher);
+            DBug.Monitor("Targets", ".TargetIsRare", Targets.TargetIsRare);
+            DBug.Monitor("Targets", ".TargetIsUnique", Targets.TargetIsUnique);
+            DBug.Monitor("Targets", ".InRangeCount", Targets.InRangeCount);
+            DBug.Monitor("Targets", ".RareOrHigher_InRange", Targets.RareOrHigher_InRange);
+            DBug.Monitor("Targets", ".Unique_InRange", Targets.Unique_InRange);
+
+            DBug.Monitor("Deploments", "ActiveTornado", ActiveTornado);
+            DBug.Monitor("Deploments", "ActiveRodCount", ActiveRodCount);
+
         }
         public void Reset() {
             foreach (var (field, val) in _defaults) field.SetValue(this, val);
             foreach (var skill in _skillById.Values) skill.Reset();
             foreach (var buff in _buffById.Values) buff.Reset();
+            Targets.Reset();
         }
 
     }
     private RotationSnapshot SS = new RotationSnapshot();
+
+    public bool IsTargetAllowed(MonsterRarity rarity, bool normal, bool magic, bool rare, bool unique) {
+        return rarity switch {
+            MonsterRarity.White => normal,
+            MonsterRarity.Magic => magic,
+            MonsterRarity.Rare => rare,
+            MonsterRarity.Unique => unique,
+            _ => false
+        };
+    }
 
     public override RotationAction GetNextAction() {
         if (GameController == null) return null;
@@ -463,96 +620,85 @@ public class BowsRoTA_Rotation : BaseRotation {
         }
         // ROTATION
         var profileSettings = Settings.Profiles[activeProfile];
-        // Unique or Rare Targetted
-        if (SS.MonsterGreaterTargetted) {
-            // BARRAGE+SNIPE
-            if (profileSettings.BarrageSnipe) {
-                // BARRAGE 
-                if (SS.Debuff_Frozen.IsActive && !SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
-                    return new RotationAction(SS.Skill_Barrage.Name, "Debuff_Frozen && !Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
-                }
-                // SNIPE 
-                if (SS.Debuff_Frozen.IsActive && SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed) {
-                    return new RotationAction(SS.Skill_Snipe.Name, "Debuff_Frozen && Buff_Barrage", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
-                }
+
+        // BARRAGE+SNIPE
+        if ( SS.Targets.IsTargetAllowed(profileSettings.BarrageSnipe) ) {
+            if (SS.Debuff_Frozen.IsActive && !SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
+                return new RotationAction(SS.Skill_Barrage.Name, "Debuff_Frozen && !Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
             }
-            // BARRAGE + ICE TIPPED
-            if (profileSettings.BarrageIceTipped) {
-                // BARRAGE 
-                if (!SS.Buff_Barrage.IsActive && SS.Buff_IceTip.IsActive && SS.Skill_IceShot.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
-                    return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage && Buff_IceTip", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
-                }
-                // ICE SHOT
-                if (SS.Buff_Barrage.IsActive && SS.Buff_IceTip.IsActive && SS.Skill_IceShot.CanBeUsed) {
-                    return new RotationAction(SS.Skill_IceShot.Name, "Buff_Barrage && Buff_IceTip", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
-                }
-            }
-            // FROST BOMB
-            if (profileSettings.FrostBomb && !SS.Debuff_ElementalExposure.IsActive && SS.Skill_FrostBomb.CanBeUsed) {
-                return new RotationAction(SS.Skill_FrostBomb.Name, "!Debuff_ElementalExposure", Settings.FrostBomb_Key, SS.Skill_FrostBomb.CastTime);
-            }
-            // ICE TIPPED ARROWS
-            if (profileSettings.IceTipArrow && !SS.Buff_IceTip.IsActive && SS.Skill_IceTipArrow.CanBeUsed) {
-                return new RotationAction(SS.Skill_IceTipArrow.Name, "!Buff_IceTip", Settings.IceTipArrow_Key, SS.Skill_IceTipArrow.CastTime);
-            }
-            // FREEZING MARK RARE
-            if (profileSettings.FreezingMark && !SS.Debuff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
-                return new RotationAction(SS.Skill_FreezingMark.Name, "!Debuff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
-            }
-            // FREEZING MARK PLAYER BUFF
-            if (profileSettings.FreezingMarkBuff && !SS.Debuff_FreezingMark.IsActive && !SS.Buff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
-                return new RotationAction(SS.Skill_FreezingMark.Name, "!Buff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
-            }
-            // TORNADO SHOT
-            if (profileSettings.TornadoShot && SS.Skill_TornadoShot.CanBeUsed && !SS.ActiveTornado) {
-                return new RotationAction(SS.Skill_TornadoShot.Name, "!ActiveTornado", Settings.TornadoShot_Key, SS.Skill_TornadoShot.CastTime);
-            }
-            // FREEZING SALVO
-            if (profileSettings.FreezingSalvo && !SS.Debuff_Frozen.IsActive && SS.Skill_FreezingSalvo.CanBeUsed && SS.Buff_FreezingSalvo.Charges > 8) {
-                return new RotationAction(SS.Skill_FreezingSalvo.Name, "!Debuff_Frozen && !Debuff_FreezingMark", Settings.FreezingSalvo_Key, SS.Skill_FreezingSalvo.CastTime);
-            }
-            // LIGHTNING RODS
-            if (profileSettings.LightningRod && SS.Skill_LightningRod.CanBeUsed) {
-                // BARRAGE
-                if (!SS.Buff_Barrage.IsActive && SS.Skill_Barrage.CanBeUsed) {
-                    return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
-                }
-                // BARRAGED LIGHTNING ROD
-                if (SS.Buff_Barrage.IsActive && SS.ActiveRodCount < profileSettings.BarragedRodRequiredCount) {
-                    return new RotationAction(SS.Skill_LightningRod.Name, "Deploy Barrage Rods", Settings.LightningRod_Key, SS.Skill_LightningRod.CastTime);
-                }
-                // LIGHTNING ROD
-                if (SS.ActiveRodCount < profileSettings.RodRequiredCount) {
-                    return new RotationAction(SS.Skill_LightningRod.Name, "Deploy Normal Rods", Settings.LightningRod_Key, SS.Skill_LightningRod.CastTime);
-                }
-            }
-            // LIGHTNING ARROW
-            if (SS.Skill_LightningArrow.CanBeUsed) {
-                return new RotationAction(SS.Skill_LightningArrow.Name, "filler", Settings.LightningArrow_Key, SS.Skill_LightningArrow.CastTime);
-            }
-            // ICE SHOT
-            if (SS.Skill_IceShot.CanBeUsed) {
-                return new RotationAction(SS.Skill_IceShot.Name, "filler", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
+            // SNIPE 
+            if (SS.Debuff_Frozen.IsActive && SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed) {
+                return new RotationAction(SS.Skill_Snipe.Name, "Debuff_Frozen && Buff_Barrage", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
             }
         }
-        // Normal or Magic Monster Targgeted
-        else {
-            // ICE TIPPED ARROWS
-            if (profileSettings.AnyMonster_IceTipArrow && !SS.Buff_IceTip.IsActive && SS.Skill_IceTipArrow.CanBeUsed) {
-                return new RotationAction(SS.Skill_IceTipArrow.Name, "!Buff_IceTip", Settings.IceTipArrow_Key, SS.Skill_IceTipArrow.CastTime);
-            }
-            // FREEZING MARK
-            if (profileSettings.AnyMonster_FreezingMark && SS.MonsterTargetted && !SS.Debuff_FreezingMark.IsActive && !SS.Buff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
-                return new RotationAction(SS.Skill_FreezingMark.Name, "!Debuff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
-            }
-            // LIGHTNING ARROW
-            if (SS.Skill_LightningArrow.CanBeUsed) {
-                return new RotationAction(SS.Skill_LightningArrow.Name, "filler", Settings.LightningArrow_Key, 200);
+        // BARRAGE + ICE TIPPED + ICE SHOT
+        if (SS.Targets.IsNearbyAllowed(profileSettings.BarrageIceTipped)) {
+            // BARRAGE 
+            if (!SS.Buff_Barrage.IsActive && SS.Buff_IceTip.IsActive && SS.Skill_IceShot.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
+                return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage && Buff_IceTip", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
             }
             // ICE SHOT
-            if (SS.Skill_IceShot.CanBeUsed) {
-                return new RotationAction(SS.Skill_IceShot.Name, "filler", Settings.Iceshot_Key, 200);
+            if (SS.Buff_Barrage.IsActive && SS.Buff_IceTip.IsActive && SS.Skill_IceShot.CanBeUsed) {
+                return new RotationAction(SS.Skill_IceShot.Name, "Buff_Barrage && Buff_IceTip", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
             }
+        }
+        // BARRAGE + ICE SHOT
+        if (SS.Targets.IsNearbyAllowed(profileSettings.BarrageIceShot)) {
+            // BARRAGE 
+            if (!SS.Buff_Barrage.IsActive && SS.Skill_IceShot.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
+                return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage && Buff_IceTip", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+            }
+            // ICE SHOT
+            if (SS.Buff_Barrage.IsActive && SS.Skill_IceShot.CanBeUsed) {
+                return new RotationAction(SS.Skill_IceShot.Name, "Buff_Barrage && Buff_IceTip", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
+            }
+        }
+        // FROST BOMB
+        if (SS.Targets.IsTargetAllowed(profileSettings.FrostBomb) && !SS.Debuff_ElementalExposure.IsActive && SS.Skill_FrostBomb.CanBeUsed) {
+            return new RotationAction(SS.Skill_FrostBomb.Name, "!Debuff_ElementalExposure", Settings.FrostBomb_Key, SS.Skill_FrostBomb.CastTime);
+        }
+        // ICE TIPPED ARROWS
+        if (SS.Targets.IsNearbyAllowed(profileSettings.IceTipped) && !SS.Buff_IceTip.IsActive && SS.Skill_IceTipArrow.CanBeUsed) {
+            return new RotationAction(SS.Skill_IceTipArrow.Name, "!Buff_IceTip", Settings.IceTipArrow_Key, SS.Skill_IceTipArrow.CastTime);
+        }
+        // FREEZING MARK MONSTER DEBUFF
+        if (SS.Targets.IsTargetAllowed(profileSettings.FreezingMark) && !SS.Debuff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
+            return new RotationAction(SS.Skill_FreezingMark.Name, "!Debuff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
+        }
+        // FREEZING MARK PLAYER BUFF
+        if (SS.Targets.IsTargetAllowed(profileSettings.FreezingMarkBuff) && !SS.Debuff_FreezingMark.IsActive && !SS.Buff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
+            return new RotationAction(SS.Skill_FreezingMark.Name, "!Buff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
+        }
+        // TORNADO SHOT
+        if (SS.Targets.IsNearbyAllowed(profileSettings.TornadoShot) && SS.Skill_TornadoShot.CanBeUsed && !SS.ActiveTornado) {
+            return new RotationAction(SS.Skill_TornadoShot.Name, "!ActiveTornado", Settings.TornadoShot_Key, SS.Skill_TornadoShot.CastTime);
+        }
+        // FREEZING SALVO
+        if (SS.Targets.IsTargetAllowed(profileSettings.FreezingSalvo) && !SS.Debuff_Frozen.IsActive && SS.Skill_FreezingSalvo.CanBeUsed && SS.Buff_FreezingSalvo.Charges > 8) {
+            return new RotationAction(SS.Skill_FreezingSalvo.Name, "!Debuff_Frozen", Settings.FreezingSalvo_Key, SS.Skill_FreezingSalvo.CastTime);
+        }
+        // LIGHTNING RODS
+        if (SS.Targets.IsNearbyAllowed(profileSettings.LightningRod)) {
+            // BARRAGE
+            if (!SS.Buff_Barrage.IsActive && SS.Skill_Barrage.CanBeUsed) {
+                return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+            }
+            // BARRAGED LIGHTNING ROD
+            if (SS.Buff_Barrage.IsActive && SS.ActiveRodCount < profileSettings.BarragedRodRequiredCount) {
+                return new RotationAction(SS.Skill_LightningRod.Name, "Deploy Barrage Rods", Settings.LightningRod_Key, SS.Skill_LightningRod.CastTime);
+            }
+            // LIGHTNING ROD
+            if (SS.ActiveRodCount < profileSettings.RodRequiredCount) {
+                return new RotationAction(SS.Skill_LightningRod.Name, "Deploy Normal Rods", Settings.LightningRod_Key, SS.Skill_LightningRod.CastTime);
+            }
+        }
+        // LIGHTNING ARROW
+        if (SS.Skill_LightningArrow.CanBeUsed) {
+            return new RotationAction(SS.Skill_LightningArrow.Name, "filler", Settings.LightningArrow_Key, SS.Skill_LightningArrow.CastTime);
+        }
+        // ICE SHOT
+        if (SS.Skill_IceShot.CanBeUsed) {
+            return new RotationAction(SS.Skill_IceShot.Name, "filler", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
         }
 
         return null;
