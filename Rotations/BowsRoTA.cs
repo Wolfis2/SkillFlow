@@ -276,16 +276,16 @@ public class BowsRoTA_Rotation : BaseRotation {
 
                 DrawSkillTargetRow($"{prefix}_IceTipArrow", profile.IceTipped, "Ice Tipped Arrows:", "Use Ice Tipped Arrows if the buff is not active.");
 
-                DrawSkillTargetRow($"{prefix}_FreezingMark", profile.FreezingMark, "Freezing Mark:", "Apply Freezing Mark when a target does not have the debuff.");
-                DrawSkillTargetRow($"{prefix}_FreezingMarkBuff", profile.FreezingMarkBuff, "Freezing Mark Buff:", "Use Freezing Mark when the player buff is not active.");
+                DrawSkillTargetRow($"{prefix}_FreezingMark", profile.FreezingMark, "Freezing Mark:", "Apply Freezing Mark if the target does not have the debuff.");
+                DrawSkillTargetRow($"{prefix}_FreezingMarkBuff", profile.FreezingMarkBuff, "Freezing Mark Buff:", "Use Freezing Mark if the buff is not active.");
 
-                DrawSkillTargetRow($"{prefix}_TornadoShot", profile.TornadoShot, "Tornado Shot:", "Use Tornado Shot when a target is near the cursor.");
+                DrawSkillTargetRow($"{prefix}_TornadoShot", profile.TornadoShot, "Tornado Shot:", "Use Tornado Shot if an enemy is near the cursor.");
 
-                DrawSkillTargetRow($"{prefix}_FreezingSalvo", profile.FreezingSalvo, "Freezing Salvo:", "Use Freezing Salvo when the target is not frozen and salvo has more than 8 seals.");
-                DrawSkillTargetRow($"{prefix}_LightningRod", profile.LightningRod, "Lightning Rod:", "Deploy Lightning Rods when a target is in range of the cursor (uses Barrage to empower them when available)");
+                DrawSkillTargetRow($"{prefix}_FreezingSalvo", profile.FreezingSalvo, "Freezing Salvo:", "Use Freezing Salvo if the target is not frozen and salvo has more than 8 seals.");
+                DrawSkillTargetRow($"{prefix}_LightningRod", profile.LightningRod, "Lightning Rod:", "Deploy Lightning Rods if an enemy is near the cursor (uses Barrage to empower them when available)");
 
-                DrawSkillTargetRow($"{prefix}_LightningArrow", ref profile.LigntningArrow_RangeCheck, "Lightning Arrow:", "When Enabled will only use this skill if in range of the cursor");
-                DrawSkillTargetRow($"{prefix}_IceShot", ref profile.IceShot_RangeCheck, "Ice Shot:", "When Enabled will only use this skill if in range of the cursor");
+                DrawSkillTargetRow($"{prefix}_LightningArrow", ref profile.LigntningArrow_RangeCheck, "Lightning Arrow:", "if Enabled will only use this skill if an enemy is near the cursor");
+                DrawSkillTargetRow($"{prefix}_IceShot", ref profile.IceShot_RangeCheck, "Ice Shot:", "if enabled will only use this skill if an enemy is near the cursor");
 
                 ImGui.PushItemWidth(100);
                 ImGui.SliderInt($"{prefix}_RodRequiredCount", ref profile.RodRequiredCount, 1, 10); ImGui.SameLine(); ImGui.Text("Rod Count");
