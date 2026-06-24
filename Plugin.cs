@@ -195,7 +195,6 @@ public class Plugin : BaseSettingsPlugin<Settings> {
                     object liveSettingsInstance = rotation.GetSettings();
 
                     if (liveSettingsInstance != null) {
-                        // CHANGE: Use your local dictionary, not the one in Settings
                         if (AllRotationSettings.TryGetValue(rotation.Name, out var savedData)) {
                             if (savedData != null) {
                                 var safeSettings = new Newtonsoft.Json.JsonSerializerSettings {
@@ -209,7 +208,6 @@ public class Plugin : BaseSettingsPlugin<Settings> {
                                 Newtonsoft.Json.JsonConvert.PopulateObject(json, liveSettingsInstance, safeSettings);
                             }
                         }
-                        // CHANGE: Store it in your local dictionary
                         AllRotationSettings[rotation.Name] = liveSettingsInstance;
                     }
 
@@ -222,7 +220,6 @@ public class Plugin : BaseSettingsPlugin<Settings> {
             }
         }
 
-        // Logic for SelectedRotationName can stay in Settings as it is a UI state
         if (!string.IsNullOrEmpty(Settings.SelectedRotationName) &&
             !LoadedRotations.ContainsKey(Settings.SelectedRotationName)) {
             Settings.SelectedRotationName = LoadedRotations.Count > 0 ? LoadedRotations.Keys.First() : null;

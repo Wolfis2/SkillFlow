@@ -7,11 +7,13 @@ using ExileCore2.Shared.Enums;
 using ExileCore2.Shared.Helpers;
 using ImGuiNET;
 using Newtonsoft.Json.Linq;
+using System.Diagnostics;
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
 using static DieselExileTools.ExileCore2.DXT.Tooltip;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
 using SVector4 = System.Numerics.Vector4;
@@ -34,7 +36,7 @@ public class BowsRoTA_Rotation : BaseRotation {
         public bool Normal;
         public bool Magic;
         public bool Rare;
-        public bool Unique;        
+        public bool Unique;
     }
     public class ProfileSettings {
         public bool SettingsOpen = true;
@@ -51,6 +53,9 @@ public class BowsRoTA_Rotation : BaseRotation {
 
         public RaritySettings FreezingSalvo = new();
         public RaritySettings LightningRod = new();
+
+        public bool LigntningArrow_RangeCheck = true;
+        public bool IceShot_RangeCheck = true;
 
         public int RodRequiredCount = 0;
         public int BarragedRodRequiredCount = 0;
@@ -133,7 +138,7 @@ public class BowsRoTA_Rotation : BaseRotation {
             },
         ];
     }
-    
+
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
     public void DrawHotkey(string name, ref Keys key) {
@@ -156,13 +161,6 @@ public class BowsRoTA_Rotation : BaseRotation {
         }
         ImGui.SameLine();
         ImGui.Text($"{name}");
-    }
-    private void DrawSkillCheckbox(string id, ref bool value, string label, string description) {
-        ImGui.Checkbox(id, ref value);
-        ImGui.SameLine();
-        ImGui.TextColored(DXTC.Colors.TextYellow.ToImguiVec4(), label);
-        ImGui.SameLine();
-        ImGui.TextColored(DXTC.Colors.Text.ToImguiVec4(), description);
     }
 
     public static void DrawSkillTargetRow(string id, RaritySettings settings, string title, string description) {
@@ -189,6 +187,18 @@ public class BowsRoTA_Rotation : BaseRotation {
         ImGui.SameLine();
         ImGui.TextColored(DXTC.Colors.Text.ToImguiVec4(), description);
     }
+    public static void DrawSkillTargetRow(string id, ref bool check, string title, string description) {
+
+
+        ImGui.Checkbox($"##{id}_check", ref check);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Enable");
+        ImGui.SameLine();
+
+        ImGui.TextColored(DXTC.Colors.TextYellow.ToImguiVec4(), title);
+        ImGui.SameLine();
+        ImGui.TextColored(DXTC.Colors.Text.ToImguiVec4(), description);
+    }
+
 
     public override void DrawSettings() {
 
@@ -196,14 +206,14 @@ public class BowsRoTA_Rotation : BaseRotation {
             ImGui.Indent();
             ImGui.PushItemWidth(100);
 
-            ImGui.Checkbox("Test Snipe", ref Settings.SnipeTest);
+            ImGui.Checkbox("Test Snipe", ref Settings.SnipeTest);            
 
             ImGui.SliderInt("##TargetCursorRadius", ref Settings.TargetCursorRadius, 10, 50);
             ImGui.SameLine();
             ImGui.Checkbox("##TargetCursorRadiusTest", ref Settings.TargetCursorRadiusTest);
             if (ImGui.IsItemHovered()) {
                 ImGui.BeginTooltip();
-                ImGui.Text("Draw a circle around the cursor showing the monster targeting radius.");
+                ImGui.Text("Draw a circle around the cursor showing nearby monster radius.");
                 ImGui.EndTooltip();
             }
             ImGui.SameLine();
@@ -263,16 +273,19 @@ public class BowsRoTA_Rotation : BaseRotation {
                 DrawSkillTargetRow($"{prefix}_BarrageIceShot", profile.BarrageIceShot, "Barrage + Ice Shot:", "Use Barrage for empowered Ice Shot");
 
                 DrawSkillTargetRow($"{prefix}_FrostBomb", profile.FrostBomb, "Frost Bomb:", "Use Frost Bomb on targets with no Elemental Exposure.");
-                
+
                 DrawSkillTargetRow($"{prefix}_IceTipArrow", profile.IceTipped, "Ice Tipped Arrows:", "Use Ice Tipped Arrows if the buff is not active.");
 
                 DrawSkillTargetRow($"{prefix}_FreezingMark", profile.FreezingMark, "Freezing Mark:", "Apply Freezing Mark when a target does not have the debuff.");
                 DrawSkillTargetRow($"{prefix}_FreezingMarkBuff", profile.FreezingMarkBuff, "Freezing Mark Buff:", "Use Freezing Mark when the player buff is not active.");
 
-                DrawSkillTargetRow($"{prefix}_TornadoShot", profile.TornadoShot, "Tornado Shot:", "Use Tornado Shot when a selected target type is near the cursor.");
+                DrawSkillTargetRow($"{prefix}_TornadoShot", profile.TornadoShot, "Tornado Shot:", "Use Tornado Shot when a target is near the cursor.");
 
-                DrawSkillTargetRow($"{prefix}_FreezingSalvo", profile.FreezingSalvo, "Freezing Salvo:", "Use Freezing Salvo when a selected target type is not frozen and salvo has more than 8 seals.");
-                DrawSkillTargetRow($"{prefix}_LightningRod", profile.LightningRod, "Lightning Rod:", "Deploy Lightning Rods when a selected target type is range of cursor (uses Barrage to empower them when available)");
+                DrawSkillTargetRow($"{prefix}_FreezingSalvo", profile.FreezingSalvo, "Freezing Salvo:", "Use Freezing Salvo when the target is not frozen and salvo has more than 8 seals.");
+                DrawSkillTargetRow($"{prefix}_LightningRod", profile.LightningRod, "Lightning Rod:", "Deploy Lightning Rods when a target is in range of the cursor (uses Barrage to empower them when available)");
+
+                DrawSkillTargetRow($"{prefix}_LightningArrow", ref profile.LigntningArrow_RangeCheck, "Lightning Arrow:", "When Enabled will only use this skill if in range of the cursor");
+                DrawSkillTargetRow($"{prefix}_IceShot", ref profile.IceShot_RangeCheck, "Ice Shot:", "When Enabled will only use this skill if in range of the cursor");
 
                 ImGui.PushItemWidth(100);
                 ImGui.SliderInt($"{prefix}_RodRequiredCount", ref profile.RodRequiredCount, 1, 10); ImGui.SameLine(); ImGui.Text("Rod Count");
@@ -282,10 +295,6 @@ public class BowsRoTA_Rotation : BaseRotation {
                 ImGui.Unindent();
             }
         }
-
-
-
-
 
     }
 
@@ -299,34 +308,18 @@ public class BowsRoTA_Rotation : BaseRotation {
             if (cursorGridPos == null) return;
 
             var cursorWorldPos = new Vector3(cursorGridPos.Value.X, cursorGridPos.Value.Y, player.Pos.Z);
-            Graphics.DrawCircleInWorld(cursorWorldPos, Settings.TargetCursorRadius * 11f, Color.Yellow);
+            Graphics.DrawCircleInWorld(cursorWorldPos, Settings.TargetCursorRadius * 11f, Color.Yellow, 1, 32);
         }
         if (Settings.RodCursorRadiusTest) {
             var cursorGridPos = GameController?.IngameState?.ServerData?.WorldMousePosition;
             if (cursorGridPos == null) return;
 
             var cursorWorldPos = new Vector3(cursorGridPos.Value.X, cursorGridPos.Value.Y, player.Pos.Z);
-            Graphics.DrawCircleInWorld(cursorWorldPos, Settings.RodCursorRadius * 11f, Color.Blue);
+            Graphics.DrawCircleInWorld(cursorWorldPos, Settings.RodCursorRadius * 11f, Color.Blue, 1, 32);
         }
-    }
 
-    //~~~~~| ROTATION |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    private class Skill {
-        public string Name { get; set; } = "";
-        public string ID { get; set; } = "";
-        public int PreferredWeaponSet { get; set; } = 0;
-        public bool CanBeUsed { get; set; } = false;
-        public int CastTime { get; set; } = 0;
-        public Skill(string name, string id, int preferredWeaponSet = 0) { Name = name; ID = id; PreferredWeaponSet = preferredWeaponSet; }
-        public void Reset() {
-            CanBeUsed = false;
-            CastTime = 0;
-        }
-        public void Set(ActorSkill skill) {
-            CanBeUsed = skill.CanBeUsed;
-            CastTime = (int)skill.CastTime.TotalMilliseconds;
-        }
     }
+    //~~~~~| SNAPSHOT |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     private class Buff {
         public string Name { get; set; } = "";
         public string ID { get; set; } = "";
@@ -344,19 +337,129 @@ public class BowsRoTA_Rotation : BaseRotation {
             Charges = buff.BuffCharges;
             Duration = buff.Timer;
         }
+        public void Monitor(string type) {
+            DBug.Monitor(type, Name + " .IsActive:", IsActive);
+            DBug.Monitor("PlayerBuffs", Name + " .Duration:", Duration);
+            DBug.Monitor("PlayerBuffs", Name + " .Charges:", Charges);
+        }
     }
-    private struct Targets {
-        private bool _targetExists;
-        private MonsterRarity _targetRarity;
+    private static class PlayerBuffs {
+        private static readonly IReadOnlyDictionary<string, Buff> _byId;
 
+        public static readonly Buff Barrage = new("Barrage", "empower_barrage_visual");
+        public static readonly Buff IceTip = new("Ice Tip", "shearing_bolts");
+        public static readonly Buff FreezingMark = new("Freezing Mark", "freezing_mark_damage_buff");
+        public static readonly Buff FreezingSalvo = new("Freezing Salvo", "skill_seals");
+        public static readonly Buff Frozen = new("Frozen", "frozen");
+        public static readonly Buff ElementalExposure = new("Elemental Exposure", "exposure_elemental");
+        public static readonly Buff FreezingMarkDebuff = new("Freezing Mark", "freezing_mark");
 
-        // RANGE (Everything else)
-        private int _normalCount;
-        private int _magicCount;
-        private int _rareCount;
-        private int _uniqueCount;
+        static PlayerBuffs() {
+            _byId = typeof(PlayerBuffs)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(f => f.FieldType == typeof(Buff))
+                .Select(f => (Buff)f.GetValue(null)!)
+                .ToDictionary(s => s.ID);
+        }
 
+        public static void Snapshot(Entity player, bool monitor) {
+            foreach (var buff in _byId.Values) buff.Reset();
+
+            foreach (var buff in player.Buffs)
+                if (_byId.TryGetValue(buff.Name, out var b)) b.Set(buff);
+
+            if (monitor) {
+                foreach (var buff in _byId.Values) buff.Monitor("PlayerBuffs");
+            }
+        }
+    }
+
+    private class Skill {
+        public string Name { get; set; } = "";
+        public string ID { get; set; } = "";
+        public int PreferredWeaponSet { get; set; } = 0;
+        public bool CanBeUsed { get; set; } = false;
+        public int WardCost { get; set; } = 0;
+        public int ManaCost { get; set; } = 0;
+
+        public int CastTime { get; set; } = 0;
+        public Skill(string name, string id, int preferredWeaponSet = 0) { Name = name; ID = id; PreferredWeaponSet = preferredWeaponSet; }
         public void Reset() {
+            CanBeUsed = false;
+            CastTime = 0;
+        }
+        public void Set(ActorSkill skill) {
+            if (skill.Stats.TryGetValue(GameStat.ManaCost, out var manaCost)) ManaCost = manaCost;
+            if (skill.Stats.TryGetValue(GameStat.WardCost2, out var wardCost)) WardCost = wardCost;
+
+            CanBeUsed = skill.CanBeUsed;
+            CastTime = (int)skill.CastTime.TotalMilliseconds;
+        }
+    }
+    private static class Skills {
+        private static readonly IReadOnlyDictionary<string, Skill> _byId;
+
+        public static readonly Skill Barrage = new("Barrage", "BarragePlayer");
+        public static readonly Skill Snipe = new("Snipe", "SnipePlayer");
+        public static readonly Skill IceShot = new("Ice Shot", "IceShotPlayer");
+        public static readonly Skill LightningRod = new("Lightning Rod", "LightningRodPlayer");
+        public static readonly Skill FrostBomb = new("Frost Bomb", "FrostBombPlayer");
+        public static readonly Skill IceTipArrow = new("Ice Tipped Arrows", "IceTippedArrowsPlayer");
+        public static readonly Skill FreezingSalvo = new("Freezing Salvo", "FreezingSalvoPlayer");
+        public static readonly Skill LightningArrow = new("Lightning Arrow", "LightningArrowPlayer");
+        public static readonly Skill FreezingMark = new("Freezing Mark", "FreezingMarkPlayer", 1);
+        public static readonly Skill TornadoShot = new("Tornado Shot", "TornadoShotPlayer");
+
+        static Skills() {
+            _byId = typeof(Skills)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
+                .Where(f => f.FieldType == typeof(Skill))
+                .Select(f => (Skill)f.GetValue(null)!)
+                .ToDictionary(s => s.ID);
+        }
+
+        public static void Snapshot(Actor playerActor, bool monitor) {
+            foreach (var skill in _byId.Values) skill.Reset();
+
+            foreach (var skill in playerActor.ActorSkills) {
+                if (!_byId.TryGetValue(skill.Name, out var s)) continue;
+                // preferred set and it can be used, always take it
+                if (skill.WeaponSetBinding == s.PreferredWeaponSet && skill.CanBeUsed) s.Set(skill);
+                // fallback - only write if no usable result
+                else if (!s.CanBeUsed) s.Set(skill);
+            }
+
+            if (monitor) {
+                foreach (var skill in _byId.Values) {
+                    DBug.Monitor("Skills", skill.Name + " .CanBeUsed:", skill.CanBeUsed);
+                    DBug.Monitor("Skills", skill.Name + " .CastTime(ms):", skill.CastTime);
+                    DBug.Monitor("Skills", skill.Name + " .WardCost:", skill.WardCost);
+                    DBug.Monitor("Skills", skill.Name + " .ManaCost:", skill.ManaCost);
+                }
+            }
+        }
+    }
+
+    // Entities
+    private static class Targets {
+        public static readonly HashSet<string> RadiusFixUnitNames = new() { "Zalmarath, the Colossus", };
+
+        private static bool _targetExists;
+        private static MonsterRarity _targetRarity;
+        private static int _normalCount;
+        private static int _magicCount;
+        private static int _rareCount;
+        private static int _uniqueCount;
+
+        public static bool TargetExists => _targetExists;
+        public static bool TargetIsRareOrHigher => _targetExists && _targetRarity >= MonsterRarity.Rare;
+        public static bool TargetIsRare => _targetExists && _targetRarity == MonsterRarity.Rare;
+        public static bool TargetIsUnique => _targetExists && _targetRarity == MonsterRarity.Unique;
+        public static int InCursorRangeCount => _normalCount + _magicCount + _rareCount + _uniqueCount;
+        public static bool RareOrHigher_InCursorRange => (_rareCount + _uniqueCount) > 0;
+        public static bool Unique_InCursorRange => _uniqueCount > 0;
+
+        public static void Reset() {
             _targetExists = false;
             _targetRarity = MonsterRarity.White;
             _normalCount = 0;
@@ -365,12 +468,12 @@ public class BowsRoTA_Rotation : BaseRotation {
             _uniqueCount = 0;
         }
 
-        public void UpdateTarget(MonsterRarity rarity) {
+        public static void UpdateTarget(MonsterRarity rarity) {
             _targetExists = true;
             _targetRarity = rarity;
         }
 
-        public void UpdateNearby(MonsterRarity rarity) {
+        public static void UpdateNearbyCursor(MonsterRarity rarity) {
             switch (rarity) {
                 case MonsterRarity.White: _normalCount++; break;
                 case MonsterRarity.Magic: _magicCount++; break;
@@ -379,9 +482,8 @@ public class BowsRoTA_Rotation : BaseRotation {
             }
         }
 
-        public bool IsTargetAllowed(RaritySettings settings) {
+        public static bool IsTargetAllowed(RaritySettings settings) {
             if (!_targetExists) return false;
-
             return _targetRarity switch {
                 MonsterRarity.White => settings.Normal,
                 MonsterRarity.Magic => settings.Magic,
@@ -391,7 +493,7 @@ public class BowsRoTA_Rotation : BaseRotation {
             };
         }
 
-        public bool IsNearbyAllowed(RaritySettings settings) {
+        public static bool IsNearbyCursorAllowed(RaritySettings settings) {
             if (_normalCount > 0 && settings.Normal) return true;
             if (_magicCount > 0 && settings.Magic) return true;
             if (_rareCount > 0 && settings.Rare) return true;
@@ -399,195 +501,118 @@ public class BowsRoTA_Rotation : BaseRotation {
             return false;
         }
 
-        // Properties
-        public bool TargetExists => _targetExists;
-        public bool TargetIsRareOrHigher => _targetExists && _targetRarity >= MonsterRarity.Rare;
-        public bool TargetIsRare => _targetExists && _targetRarity == MonsterRarity.Rare;
-        public bool TargetIsUnique => _targetExists && _targetRarity == MonsterRarity.Unique;
-
-        public int InRangeCount => _normalCount + _magicCount + _rareCount + _uniqueCount;
-        public bool RareOrHigher_InRange => (_rareCount + _uniqueCount) > 0;
-        public bool Unique_InRange => _uniqueCount > 0;
-
+        public static void Monitor() {
+            DBug.Monitor("Targets", ".TargetExists", TargetExists);
+            DBug.Monitor("Targets", ".TargetIsRareOrHigher", TargetIsRareOrHigher);
+            DBug.Monitor("Targets", ".TargetIsRare", TargetIsRare);
+            DBug.Monitor("Targets", ".TargetIsUnique", TargetIsUnique);
+            DBug.Monitor("Targets", ".InCursorRangeCount", InCursorRangeCount);
+            DBug.Monitor("Targets", ".RareOrHigher_InCursorRange", RareOrHigher_InCursorRange);
+            DBug.Monitor("Targets", ".Unique_InCursorRange", Unique_InCursorRange);
+        }
     }
+    private static class TargetDebuffs {
+        private static readonly IReadOnlyDictionary<string, Buff> _byId;
 
-    private class RotationSnapshot {
-        private readonly Dictionary<FieldInfo, object> _defaults;
-        private readonly Dictionary<string, Skill> _skillById;
-        private readonly Dictionary<string, Buff> _buffById;
-        private static readonly HashSet<string> _targetRadiusFixBossNames = new() {
-            "Zalmarath, the Colossus",
-        };
+        public static readonly Buff Frozen = new("Frozen", "frozen");
+        public static readonly Buff ElementalExposure = new("Elemental Exposure", "exposure_elemental");
+        public static readonly Buff FreezingMark = new("Freezing Mark", "freezing_mark");
 
-        public Buff Buff_Barrage = new("Barrage", "empower_barrage_visual");
-        public Buff Buff_IceTip = new("Ice Tip", "shearing_bolts");
-        public Buff Buff_FreezingMark = new("Freezing Mark", "freezing_mark_damage_buff");
-        public Buff Buff_FreezingSalvo = new("Freezing Salvo", "skill_seals");
-
-        public Buff Debuff_Frozen = new("Frozen", "frozen");
-        public Buff Debuff_ElementalExposure = new("Elemental Exposure", "exposure_elemental");
-        public Buff Debuff_FreezingMark = new("Freezing Mark", "freezing_mark");
-
-        public Skill Skill_Barrage = new("Barrage", "BarragePlayer");
-        public Skill Skill_Snipe = new("Snipe", "SnipePlayer");
-        public Skill Skill_IceShot = new("Ice Shot", "IceShotPlayer");
-        public Skill Skill_LightningRod = new("Lightning Rod", "LightningRodPlayer");
-        public Skill Skill_FrostBomb = new("Frost Bomb", "FrostBombPlayer");
-        public Skill Skill_IceTipArrow = new("Ice Tipped Arrows", "IceTippedArrowsPlayer");
-        public Skill Skill_FreezingSalvo = new("Freezing Salvo", "FreezingSalvoPlayer");
-        public Skill Skill_LightningArrow = new("Lightning Arrow", "LightningArrowPlayer");
-        public Skill Skill_FreezingMark = new("Freezing Mark", "FreezingMarkPlayer", 1);
-        public Skill Skill_TornadoShot = new("Tornado Shot", "TornadoShotPlayer");
-
-        public int ActiveRodCount = 0;
-        public bool ActiveTornado = false;
-
-        public Targets Targets = new();
-
-        public RotationSnapshot() {
-            var fields = GetType().GetFields(BindingFlags.Public | BindingFlags.Instance);
-
-            _defaults = fields
-                .Where(f => f.FieldType.IsPrimitive || f.FieldType == typeof(string))
-                .ToDictionary(f => f, f => f.GetValue(this)!);
-
-            _skillById = fields
-                .Where(f => f.FieldType == typeof(Skill))
-                .Select(f => f.GetValue(this) as Skill)
-                .OfType<Skill>()
-                .ToDictionary(s => s.ID);
-
-            _buffById = fields
+        static TargetDebuffs() {
+            _byId = typeof(TargetDebuffs)
+                .GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Where(f => f.FieldType == typeof(Buff))
-                .Select(f => f.GetValue(this) as Buff)
-                .OfType<Buff>()
-                .ToDictionary(b => b.ID);
+                .Select(f => (Buff)f.GetValue(null)!)
+                .ToDictionary(s => s.ID);
         }
 
-        public void SnapshotSkills(Actor playerActor) {
-            foreach (var skill in playerActor.ActorSkills) {
-                if (!_skillById.TryGetValue(skill.Name, out var s)) continue;
-                // preferred set and it can be used, always take it
-                if (skill.WeaponSetBinding == s.PreferredWeaponSet && skill.CanBeUsed) s.Set(skill);
-                // fallback - only write if no usable result
-                else if (!s.CanBeUsed) s.Set(skill);
-            }
-        }
-        public void snapshotPlayerBuffs(Entity player) {
-            foreach (var buff in player.Buffs) {
-                if (_buffById.TryGetValue(buff.Name, out var b)) b.Set(buff);
-            }
+        public static void Reset() {
+            foreach (var buff in _byId.Values) buff.Reset();
         }
 
-        public void SnapshotEntities(GameController gameController, DefaultSettings settings) {
-            var entities = gameController.Entities;
-            var cursorGridPos = gameController.IngameState.ServerData.WorldMousePosition.WorldToGrid();
-
-            bool checkRods = Skill_LightningRod.CanBeUsed;
-            bool checkTornados = Skill_TornadoShot.CanBeUsed;
-
-            foreach (var entity in entities) {
-                if (entity == null || !entity.IsValid) continue;
-
-                if (entity.Type == EntityType.Monster) {
-                    if (entity.IsDead || entity.IsHidden || !entity.IsHostile) continue;
-
-                    float distance = Vector2.Distance(entity.GridPos, cursorGridPos);
-                    float targetRadius = _targetRadiusFixBossNames.Contains(entity.RenderName) ? 40 : settings.TargetCursorRadius;
-
-                    if (distance > targetRadius) continue;
-                    Targets.UpdateNearby(entity.Rarity);
-
-                    bool isTargetted = entity.GetComponent<Targetable>().isTargeted;
-
-                    if (isTargetted) {
-                        Targets.UpdateTarget(entity.Rarity);
-
-                        if (Targets.TargetIsRareOrHigher) {
-                            foreach (var buff in entity.Buffs) {
-                                if (buff.Name == Debuff_FreezingMark.ID) {
-                                    Debuff_FreezingMark.Set(buff);
-                                    continue;
-                                }
-                                if (_buffById.TryGetValue(buff.Name, out var b)) b.Set(buff);
-                            }
-                        }
-                    }
-                    continue;
-                }
-
-                // Tornado/Rod logic remains separate
-                if (!ActiveTornado && checkTornados && entity.Type == EntityType.MiscellaneousObjects &&
-                    entity.Path == "Metadata/MiscellaneousObjects/TornadoShotTornado" &&
-                    Vector2.Distance(entity.GridPos, cursorGridPos) <= settings.TornadoCursorRadius) {
-                    ActiveTornado = true;
-                }
-
-                if (checkRods && entity.Type == EntityType.MiscellaneousObjects &&
-                    entity.Path.Contains("LightningRod") &&
-                    Vector2.Distance(entity.GridPos, cursorGridPos) <= settings.RodCursorRadius) {
-                    ActiveRodCount++;
-                }
-            }
+        public static void Monitor() {
+            foreach (var buff in _byId.Values) buff.Monitor("TargetDebuffs");
         }
 
-
-
-        public void Monitor() {
-            foreach (var skill in _skillById.Values) {
-                DBug.Monitor("Skills", skill.Name, skill.CanBeUsed);
-                DBug.Monitor("Skills", skill.Name + ", CastTime(ms):", skill.CastTime);
-            }
-            foreach (var buff in _buffById.Values) {
-                DBug.Monitor("Buffs", buff.Name, buff.IsActive);
-                DBug.Monitor("Buffs", buff.Name + ", Duration:", buff.Duration);
-                DBug.Monitor("Buffs", buff.Name + ", Charges:", buff.Charges);
-            }
-
-            DBug.Monitor("Targets", ".TargetExists", Targets.TargetExists);
-            DBug.Monitor("Targets", ".TargetIsRareOrHigher", Targets.TargetIsRareOrHigher);
-            DBug.Monitor("Targets", ".TargetIsRare", Targets.TargetIsRare);
-            DBug.Monitor("Targets", ".TargetIsUnique", Targets.TargetIsUnique);
-            DBug.Monitor("Targets", ".InRangeCount", Targets.InRangeCount);
-            DBug.Monitor("Targets", ".RareOrHigher_InRange", Targets.RareOrHigher_InRange);
-            DBug.Monitor("Targets", ".Unique_InRange", Targets.Unique_InRange);
-
-            DBug.Monitor("Deploments", "ActiveTornado", ActiveTornado);
-            DBug.Monitor("Deploments", "ActiveRodCount", ActiveRodCount);
-
+        public static void SnapshotDebuff(ExileCore2.PoEMemory.Components.Buff debuff) {
+            if (_byId.TryGetValue(debuff.Name, out var b)) b.Set(debuff);
         }
-        public void Reset() {
-            foreach (var (field, val) in _defaults) field.SetValue(this, val);
-            foreach (var skill in _skillById.Values) skill.Reset();
-            foreach (var buff in _buffById.Values) buff.Reset();
-            Targets.Reset();
-        }
-
     }
-    private RotationSnapshot SS = new RotationSnapshot();
+    private static bool ActiveTornado = false;
+    private static int ActiveRodCount = 0;
+    private void SnapshotEntities(GameController gameController, bool monitor) {
+        // RESET SNAPSHOT VALUES
+        Targets.Reset();
+        TargetDebuffs.Reset();
+        ActiveTornado = false;
+        ActiveRodCount = 0;
 
-    public bool IsTargetAllowed(MonsterRarity rarity, bool normal, bool magic, bool rare, bool unique) {
-        return rarity switch {
-            MonsterRarity.White => normal,
-            MonsterRarity.Magic => magic,
-            MonsterRarity.Rare => rare,
-            MonsterRarity.Unique => unique,
-            _ => false
-        };
+        // ITERATE
+        var entities = gameController.Entities;
+        var cursorGridPos = gameController.IngameState.ServerData.WorldMousePosition.WorldToGrid();
+
+        bool checkRods = Skills.LightningRod.CanBeUsed;
+        bool checkTornados = Skills.TornadoShot.CanBeUsed;
+
+        foreach (var entity in entities) {
+            if (entity == null || !entity.IsValid) continue;
+
+            if (entity.Type == EntityType.Monster) {
+                if (entity.IsDead || entity.IsHidden || !entity.IsHostile) continue;
+
+                float distance = Vector2.Distance(entity.GridPos, cursorGridPos);
+                float targetRadius = Targets.RadiusFixUnitNames.Contains(entity.RenderName) ? 40 : Settings.TargetCursorRadius;
+
+                if (distance > targetRadius) continue;
+                Targets.UpdateNearbyCursor(entity.Rarity);
+
+                if (entity.GetComponent<Targetable>().isTargeted) {
+                    Targets.UpdateTarget(entity.Rarity);
+
+                    foreach (var buff in entity.Buffs) TargetDebuffs.SnapshotDebuff(buff);
+                }
+                continue;
+            }
+
+            // Tornado/Rod logic remains separate
+            if (!ActiveTornado && checkTornados && entity.Type == EntityType.MiscellaneousObjects &&
+                entity.Path == "Metadata/MiscellaneousObjects/TornadoShotTornado" &&
+                Vector2.Distance(entity.GridPos, cursorGridPos) <= Settings.TornadoCursorRadius) {
+                ActiveTornado = true;
+            }
+
+            if (checkRods && entity.Type == EntityType.MiscellaneousObjects &&
+                entity.Path.Contains("LightningRod") &&
+                Vector2.Distance(entity.GridPos, cursorGridPos) <= Settings.RodCursorRadius) {
+                ActiveRodCount++;
+            }
+        }
+
+        // MONITOR
+        if (monitor) {
+            Targets.Monitor();
+            TargetDebuffs.Monitor();
+
+            DBug.Monitor("Rotation", "ActiveTornado", ActiveTornado);
+            DBug.Monitor("Rotation", "ActiveRodCount", ActiveRodCount);
+        }
     }
+
+    //~~~~~| ROTATION |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
     public override RotationAction GetNextAction() {
         if (GameController == null) return null;
 
         var player = GameController.Player;
         if (!player.TryGetComponent<Actor>(out var player_actor)) return null;
+        if (!player.TryGetComponent<Life>(out var player_life)) return null;
 
         // SNIPE CHECKING
         if (player_actor.Animation == AnimationE.SnipeChannel) {
             // SNIPE Release
-            if (player_actor.AnimationController.CurrentAnimationStage > 20) return new RotationAction(SS.Skill_Snipe.Name, "Release Snipe", Settings.Snipe_Key, ActionBehavior.KeyRelease, 200);
+            if (player_actor.AnimationController.CurrentAnimationStage > 20) return new RotationAction(Skills.Snipe.Name, "Release Snipe", Settings.Snipe_Key, ActionBehavior.KeyRelease, 200);
             // Snipe Hold
-            return new RotationAction(SS.Skill_Snipe.Name, "Holding Snipe", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
+            return new RotationAction(Skills.Snipe.Name, "Holding Snipe", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
         }
         // RUNNING
         bool profile_1 = Input.IsKeyDown(Settings.Profile1_Key);
@@ -597,108 +622,117 @@ public class BowsRoTA_Rotation : BaseRotation {
         if (activeProfile == -1) return null;
         // bail if finishing a snipe
         if (player_actor.Animation == AnimationE.SnipeChannelEnd || player_actor.Animation == AnimationE.SnipeChannelEndPerfect) return null;
+        
         // SNAPSHOTTING
-        SS.Reset();
-        SS.SnapshotSkills(player_actor);
-        SS.snapshotPlayerBuffs(player);
-        SS.SnapshotEntities(GameController, Settings);
-        if (PluginSettings.DXT.DBug.ShowMonitor) SS.Monitor();
+        bool monitor = PluginSettings.DXT.DBug.ShowMonitor;
+        PlayerBuffs.Snapshot(player, monitor);
+        Skills.Snapshot(player_actor, monitor);
+        SnapshotEntities(GameController, monitor);
+
+        // BARRAGE snapshot
+        var playerWard = player_life.Ward.Current;
+        var canBarrage = Skills.Barrage.CanBeUsed && playerWard >= Skills.Barrage.WardCost;
+        // Monitor locals
+        if (monitor) {
+            DBug.Monitor("Rotation", "playerWard", playerWard);
+            DBug.Monitor("Rotation", "canBarrage", canBarrage);
+        }
+
         // SNIPE TEST
         if (Settings.SnipeTest) {
             // BARRAGE 
-            if (!SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
-                return new RotationAction(SS.Skill_Barrage.Name, "SnipeTest: [Barrage] !buff_barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+            if (!PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanBeUsed && canBarrage) {
+                return new RotationAction(Skills.Barrage.Name, "SnipeTest: [Barrage] !buff_barrage", Settings.Barrage_Key, Skills.Barrage.CastTime);
             }
             // SNIPE
-            if (SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed) {
-                return new RotationAction(SS.Skill_Snipe.Name, $"SnipeTest: [Snipe] buff_barrage, cast time: {SS.Skill_Snipe.CastTime}", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
+            if (PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanBeUsed) {
+                return new RotationAction(Skills.Snipe.Name, $"SnipeTest: [Snipe] buff_barrage, cast time: {Skills.Snipe.CastTime}", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
             }
-            if (!SS.Skill_Barrage.CanBeUsed && SS.Skill_Snipe.CanBeUsed) {
-                return new RotationAction(SS.Skill_Snipe.Name, $"SnipeTest: [Snipe] cast time: {SS.Skill_Snipe.CastTime}", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
+            if (!Skills.Barrage.CanBeUsed && Skills.Snipe.CanBeUsed) {
+                return new RotationAction(Skills.Snipe.Name, $"SnipeTest: [Snipe] cast time: {Skills.Snipe.CastTime}", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
             }
             return null;
         }
         // ROTATION
         var profileSettings = Settings.Profiles[activeProfile];
-
         // BARRAGE+SNIPE
-        if ( SS.Targets.IsTargetAllowed(profileSettings.BarrageSnipe) ) {
-            if (SS.Debuff_Frozen.IsActive && !SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
-                return new RotationAction(SS.Skill_Barrage.Name, "Debuff_Frozen && !Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+        if ( Targets.IsTargetAllowed(profileSettings.BarrageSnipe) ) {
+            if (TargetDebuffs.Frozen.IsActive && !PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanBeUsed && canBarrage) {
+                return new RotationAction(Skills.Barrage.Name, "Debuff_Frozen && !Buff_Barrage", Settings.Barrage_Key, Skills.Barrage.CastTime);
             }
             // SNIPE 
-            if (SS.Debuff_Frozen.IsActive && SS.Buff_Barrage.IsActive && SS.Skill_Snipe.CanBeUsed) {
-                return new RotationAction(SS.Skill_Snipe.Name, "Debuff_Frozen && Buff_Barrage", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
+            if (TargetDebuffs.Frozen.IsActive && PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanBeUsed) {
+                return new RotationAction(Skills.Snipe.Name, "Debuff_Frozen && Buff_Barrage", Settings.Snipe_Key, ActionBehavior.KeyHold, 50);
             }
         }
         // BARRAGE + ICE TIPPED + ICE SHOT
-        if (SS.Targets.IsNearbyAllowed(profileSettings.BarrageIceTipped)) {
+        if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceTipped)) {
             // BARRAGE 
-            if (!SS.Buff_Barrage.IsActive && SS.Buff_IceTip.IsActive && SS.Skill_IceShot.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
-                return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage && Buff_IceTip", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+            if (!PlayerBuffs.Barrage.IsActive && PlayerBuffs.IceTip.IsActive && Skills.IceShot.CanBeUsed && canBarrage) {
+                return new RotationAction(Skills.Barrage.Name, "!Buff_Barrage && Buff_IceTip", Settings.Barrage_Key, Skills.Barrage.CastTime);
             }
             // ICE SHOT
-            if (SS.Buff_Barrage.IsActive && SS.Buff_IceTip.IsActive && SS.Skill_IceShot.CanBeUsed) {
-                return new RotationAction(SS.Skill_IceShot.Name, "Buff_Barrage && Buff_IceTip", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
+            if (PlayerBuffs.Barrage.IsActive && PlayerBuffs.IceTip.IsActive && Skills.IceShot.CanBeUsed) {
+                return new RotationAction(Skills.IceShot.Name, "Buff_Barrage && Buff_IceTip", Settings.Iceshot_Key, Skills.IceShot.CastTime);
             }
         }
         // BARRAGE + ICE SHOT
-        if (SS.Targets.IsNearbyAllowed(profileSettings.BarrageIceShot)) {
+        if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceShot)) {
             // BARRAGE 
-            if (!SS.Buff_Barrage.IsActive && SS.Skill_IceShot.CanBeUsed && SS.Skill_Barrage.CanBeUsed) {
-                return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage && Buff_IceTip", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+            if (!PlayerBuffs.Barrage.IsActive && Skills.IceShot.CanBeUsed && canBarrage) {
+                return new RotationAction(Skills.Barrage.Name, "!Buff_Barrage", Settings.Barrage_Key, Skills.Barrage.CastTime);
             }
             // ICE SHOT
-            if (SS.Buff_Barrage.IsActive && SS.Skill_IceShot.CanBeUsed) {
-                return new RotationAction(SS.Skill_IceShot.Name, "Buff_Barrage && Buff_IceTip", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
+            if (PlayerBuffs.Barrage.IsActive && Skills.IceShot.CanBeUsed) {
+                return new RotationAction(Skills.IceShot.Name, "Buff_Barrage", Settings.Iceshot_Key, Skills.IceShot.CastTime);
             }
         }
         // FROST BOMB
-        if (SS.Targets.IsTargetAllowed(profileSettings.FrostBomb) && !SS.Debuff_ElementalExposure.IsActive && SS.Skill_FrostBomb.CanBeUsed) {
-            return new RotationAction(SS.Skill_FrostBomb.Name, "!Debuff_ElementalExposure", Settings.FrostBomb_Key, SS.Skill_FrostBomb.CastTime);
+        if (Targets.IsTargetAllowed(profileSettings.FrostBomb) && !TargetDebuffs.ElementalExposure.IsActive && Skills.FrostBomb.CanBeUsed) {
+            return new RotationAction(Skills.FrostBomb.Name, "!Debuff_ElementalExposure", Settings.FrostBomb_Key, Skills.FrostBomb.CastTime);
         }
         // ICE TIPPED ARROWS
-        if (SS.Targets.IsNearbyAllowed(profileSettings.IceTipped) && !SS.Buff_IceTip.IsActive && SS.Skill_IceTipArrow.CanBeUsed) {
-            return new RotationAction(SS.Skill_IceTipArrow.Name, "!Buff_IceTip", Settings.IceTipArrow_Key, SS.Skill_IceTipArrow.CastTime);
+        if (Targets.IsNearbyCursorAllowed(profileSettings.IceTipped) && !PlayerBuffs.IceTip.IsActive && Skills.IceTipArrow.CanBeUsed) {
+            return new RotationAction(Skills.IceTipArrow.Name, "!Buff_IceTip", Settings.IceTipArrow_Key, Skills.IceTipArrow.CastTime);
         }
         // FREEZING MARK MONSTER DEBUFF
-        if (SS.Targets.IsTargetAllowed(profileSettings.FreezingMark) && !SS.Debuff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
-            return new RotationAction(SS.Skill_FreezingMark.Name, "!Debuff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
+        if (Targets.IsTargetAllowed(profileSettings.FreezingMark) && !TargetDebuffs.FreezingMark.IsActive && Skills.FreezingMark.CanBeUsed) {
+            return new RotationAction(Skills.FreezingMark.Name, "!Debuff_FreezingMark", Settings.FreezingMark_Key, Skills.FreezingMark.CastTime);
         }
         // FREEZING MARK PLAYER BUFF
-        if (SS.Targets.IsTargetAllowed(profileSettings.FreezingMarkBuff) && !SS.Debuff_FreezingMark.IsActive && !SS.Buff_FreezingMark.IsActive && SS.Skill_FreezingMark.CanBeUsed) {
-            return new RotationAction(SS.Skill_FreezingMark.Name, "!Buff_FreezingMark", Settings.FreezingMark_Key, SS.Skill_FreezingMark.CastTime);
+        if (Targets.IsTargetAllowed(profileSettings.FreezingMarkBuff) && !TargetDebuffs.FreezingMark.IsActive && !PlayerBuffs.FreezingMark.IsActive && Skills.FreezingMark.CanBeUsed) {
+            return new RotationAction(Skills.FreezingMark.Name, "!Buff_FreezingMark", Settings.FreezingMark_Key, Skills.FreezingMark.CastTime);
         }
         // TORNADO SHOT
-        if (SS.Targets.IsNearbyAllowed(profileSettings.TornadoShot) && SS.Skill_TornadoShot.CanBeUsed && !SS.ActiveTornado) {
-            return new RotationAction(SS.Skill_TornadoShot.Name, "!ActiveTornado", Settings.TornadoShot_Key, SS.Skill_TornadoShot.CastTime);
+        if (Targets.IsNearbyCursorAllowed(profileSettings.TornadoShot) && Skills.TornadoShot.CanBeUsed && !ActiveTornado) {
+            return new RotationAction(Skills.TornadoShot.Name, "!ActiveTornado", Settings.TornadoShot_Key, Skills.TornadoShot.CastTime);
         }
         // FREEZING SALVO
-        if (SS.Targets.IsTargetAllowed(profileSettings.FreezingSalvo) && !SS.Debuff_Frozen.IsActive && SS.Skill_FreezingSalvo.CanBeUsed && SS.Buff_FreezingSalvo.Charges > 8) {
-            return new RotationAction(SS.Skill_FreezingSalvo.Name, "!Debuff_Frozen", Settings.FreezingSalvo_Key, SS.Skill_FreezingSalvo.CastTime);
+        if (Targets.IsTargetAllowed(profileSettings.FreezingSalvo) && !TargetDebuffs.Frozen.IsActive && Skills.FreezingSalvo.CanBeUsed && PlayerBuffs.FreezingSalvo.Charges > 8) {
+            return new RotationAction(Skills.FreezingSalvo.Name, "!Debuff_Frozen", Settings.FreezingSalvo_Key, Skills.FreezingSalvo.CastTime);
         }
         // LIGHTNING RODS
-        if (SS.Targets.IsNearbyAllowed(profileSettings.LightningRod) && SS.Skill_LightningRod.CanBeUsed) {
+        if (Targets.IsNearbyCursorAllowed(profileSettings.LightningRod) && Skills.LightningRod.CanBeUsed) {
             // BARRAGE
-            if (!SS.Buff_Barrage.IsActive && SS.Skill_Barrage.CanBeUsed) {
-                return new RotationAction(SS.Skill_Barrage.Name, "!Buff_Barrage", Settings.Barrage_Key, SS.Skill_Barrage.CastTime);
+            if (!PlayerBuffs.Barrage.IsActive && canBarrage) {
+                return new RotationAction(Skills.Barrage.Name, "!Buff_Barrage", Settings.Barrage_Key, Skills.Barrage.CastTime);
             }
             // BARRAGED LIGHTNING ROD
-            if (SS.Buff_Barrage.IsActive && SS.ActiveRodCount < profileSettings.BarragedRodRequiredCount) {
-                return new RotationAction(SS.Skill_LightningRod.Name, "Deploy Barrage Rods", Settings.LightningRod_Key, SS.Skill_LightningRod.CastTime);
+            if (PlayerBuffs.Barrage.IsActive && ActiveRodCount < profileSettings.BarragedRodRequiredCount) {
+                return new RotationAction(Skills.LightningRod.Name, "Deploy Barrage Rods", Settings.LightningRod_Key, Skills.LightningRod.CastTime);
             }
             // LIGHTNING ROD
-            if (SS.ActiveRodCount < profileSettings.RodRequiredCount) {
-                return new RotationAction(SS.Skill_LightningRod.Name, "Deploy Normal Rods", Settings.LightningRod_Key, SS.Skill_LightningRod.CastTime);
+            if (ActiveRodCount < profileSettings.RodRequiredCount) {
+                return new RotationAction(Skills.LightningRod.Name, "Deploy Normal Rods", Settings.LightningRod_Key, Skills.LightningRod.CastTime);
             }
         }
         // LIGHTNING ARROW
-        if (SS.Skill_LightningArrow.CanBeUsed) {
-            return new RotationAction(SS.Skill_LightningArrow.Name, "filler", Settings.LightningArrow_Key, SS.Skill_LightningArrow.CastTime);
+        if ((!profileSettings.LigntningArrow_RangeCheck || Targets.InCursorRangeCount > 0) && Skills.LightningArrow.CanBeUsed) {
+            return new RotationAction(Skills.LightningArrow.Name, "filler", Settings.LightningArrow_Key, Skills.LightningArrow.CastTime);
         }
         // ICE SHOT
-        if (SS.Skill_IceShot.CanBeUsed) {
-            return new RotationAction(SS.Skill_IceShot.Name, "filler", Settings.Iceshot_Key, SS.Skill_IceShot.CastTime);
+        if ((!profileSettings.IceShot_RangeCheck || Targets.InCursorRangeCount > 0) && Skills.IceShot.CanBeUsed) {
+            return new RotationAction(Skills.IceShot.Name, "filler", Settings.Iceshot_Key, Skills.IceShot.CastTime);
         }
 
         return null;
