@@ -5,7 +5,7 @@ using SVector2 = System.Numerics.Vector2;
 
 namespace SkillFlow;
 
-public class Template_Rotation : BaseRotation {
+public class Template_Rotation : RotationBase {
     public Template_Rotation(Plugin plugin) : base(plugin) { }
 
     public override string Name => "Template";

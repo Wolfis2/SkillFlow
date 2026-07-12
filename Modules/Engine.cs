@@ -1,11 +1,18 @@
 ﻿using DieselExileTools.Common;
+using DieselExileTools.Common.Structs;
 using DieselExileTools.ExileCore2;
 using ExileCore2;
 using ExileCore2.PoEMemory.Components;
+using ExileCore2.PoEMemory.FilesInMemory;
+using ExileCore2.PoEMemory.MemoryObjects;
 using ExileCore2.Shared.Enums;
+using ExileCore2.Shared.Helpers;
 using ExileCore2.Shared.Interfaces;
 using ImGuiNET;
+using Microsoft.CodeAnalysis;
 using System.Diagnostics;
+using System.Reflection.Metadata;
+using System.Security.Policy;
 using System.Xml.Linq;
 using SDColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
@@ -13,10 +20,17 @@ using SVector2 = System.Numerics.Vector2;
 namespace SkillFlow;
 
 public class RotationAction {
+    public RotationSkillBase Skill { get; set; }
     public string Name { get; set; } = "";
     public string Reason { get; set; } = "";
     public Keys Key { get; set; }
     public ActionBehavior Behavior { get; set; } = ActionBehavior.KeyPress;
+    public string BehaviorToString => Behavior switch {
+        ActionBehavior.KeyPress => "Press Key",
+        ActionBehavior.KeyHold => "Hold Key",
+        ActionBehavior.KeyRelease => "Release Key",
+        _ => Behavior.ToString()
+    };
     /// <summary>
     /// The duration (in milliseconds) to stall the engine loop after firing.
     /// </summary>
@@ -25,12 +39,13 @@ public class RotationAction {
     /// <summary>
     /// Triggers a quick key press and release event (for instant cast skills).
     /// </summary>
-    /// <param name="name">The name of the action.</param>
+    /// <param name="skill">The skill used for the action.</param>
     /// <param name="reason">The reason for the action.</param>
     /// <param name="key">The keyboard key to press.</param>
     /// <param name="lockout">The duration (in milliseconds) to stall the engine loop after firing.</param>
-    public RotationAction(String name, String reason, Keys key, int lockout = 100) {
-        Name = name;
+    public RotationAction(RotationSkillBase skill, String reason, Keys key, int lockout = 100) {
+        Skill = skill;
+        Name = skill.Name;
         Reason = reason;
         Key = key;
         Behavior = ActionBehavior.KeyPress;
@@ -40,18 +55,20 @@ public class RotationAction {
     /// <summary>
     /// Set a new rotation action
     /// </summary>
-    /// <param name="name">The name of the action.</param>
+    /// <param name="skill">The skill used for the action.</param>
     /// <param name="reason">The reason for the action.</param>
     /// <param name="key">The keyboard key that triggers the rotation action.</param>
     /// <param name="Behavior">The action behavior to apply when the key is used. </param>
     /// <param name="lockout">The duration (in milliseconds) to stall the engine loop after firing.</param>
-    public RotationAction(String name, String reason, Keys key, ActionBehavior behavior, int lockout = 0) {
-        Name = name;
+    public RotationAction(RotationSkillBase skill, String reason, Keys key, ActionBehavior behavior, int lockout = 0) {
+        Skill = skill;
+        Name = skill.Name;
         Reason = reason;
         Key = key;
         Behavior = behavior;
         LockoutDuration = lockout;
     }
+
 }
 public enum ActionBehavior {
     KeyPress,     // Normal KeyDown + KeyUp instant combo
@@ -66,56 +83,27 @@ public sealed class Engine : PluginModule {
     private readonly Stopwatch _frameStopwatch = new Stopwatch();
     private RotationAction _latestActionData = null;
     private Keys _currentlyHeldKey = Keys.None;
+    private RotationSkillBase _currentlyHeldSkill;
+
+    public Keys HeldKey => _currentlyHeldKey;
+    public RotationSkillBase HeldSkill => _currentlyHeldSkill;
 
     public void Initialise() {
         _frameStopwatch.Start();
         return;
     }
 
-    public void Tick_old() {
-        if (!Settings.RunInHideout && GameController.Area.CurrentArea.IsHideout) return;
-
-        if (GameController == null) return;
-        //if (Plugin.ActiveRotation == null) return;
-
-        var player = GameController.Player;
-        if (player == null || !player.IsValid) return;
-
-        if(player.TryGetComponent<Player>(out var playerComp)) Plugin.SetButtonLevel(playerComp.Level);
-
-        if (!player.TryGetComponent<Actor>(out var actor)) return;
-
-        int elapsedMs = (int)_frameStopwatch.ElapsedMilliseconds;
-        _frameStopwatch.Restart();
-        
-        //Plugin.ActiveRotation.UpdateTelemetry(player, entities);
-
-        if (_inputLockoutTimer > 0) {
-            _inputLockoutTimer -= elapsedMs;
-            // reset lockout if player is dodge rolling
-            if ( actor.Animation == AnimationE.DodgeRoll || actor.Animation == AnimationE.DodgeRollBack) _inputLockoutTimer = 50;
-        }
-        else {
-            //_latestActionData = Plugin.ActiveRotation.GetNextAction(GameController);
-
-            if (_latestActionData != null && _latestActionData.Key != Keys.None) {
-                ExecuteInputBehavior(_latestActionData);
-                _inputLockoutTimer = _latestActionData.LockoutDuration;
-            }
-        }
-    }
     public void Tick() {
         if (!Settings.RunInHideout && GameController.Area.CurrentArea.IsHideout) return;
         if (GameController == null) return;
 
-        // 1. Grab the active rotation from your new LoadedRotations dictionary
+        // get active rotation
         if (!Plugin.LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) return;
 
         var player = GameController.Player;
         if (player == null || !player.IsValid) return;
 
         if (player.TryGetComponent<Player>(out var playerComp)) {
-            // Updated to use the local activeRotation context if needed, or keep your plugin tracker
             Plugin.SetButtonLevel(playerComp.Level);
         }
 
@@ -124,77 +112,174 @@ public sealed class Engine : PluginModule {
         int elapsedMs = (int)_frameStopwatch.ElapsedMilliseconds;
         _frameStopwatch.Restart();
 
-        // Optional telemetry update hook if you add it to BaseRotation later
-        // activeRotation.UpdateTelemetry(player, entities);
-
+        // key release
+        if (_latestActionData != null && _latestActionData.Behavior == ActionBehavior.KeyRelease) {
+            ExecuteInputBehavior(_latestActionData);
+        }
+        // dodge roll dont send skills
         if (_inputLockoutTimer > 0) {
             _inputLockoutTimer -= elapsedMs;
 
-            // Reset lockout safely if the player is actively rolling/dodging in PoE2
-            // Note: ExileCore2 typically maps these to AnimationE.Dodge or AnimationE.DodgeRoll
             if (actor.Animation == AnimationE.DodgeRoll || actor.Animation == AnimationE.DodgeRollBack) {
                 _inputLockoutTimer = 50;
             }
         }
         else {
-            // 2. Call the updated parameterless execution method
             _latestActionData = activeRotation.GetNextAction();
-
-            if (_latestActionData != null && _latestActionData.Key != Keys.None) {
+            if (_latestActionData != null && _latestActionData.Behavior != ActionBehavior.KeyRelease && _latestActionData.Key != Keys.None) {
                 ExecuteInputBehavior(_latestActionData);
                 _inputLockoutTimer = _latestActionData.LockoutDuration;
             }
         }
     }
 
-
-
     private void ExecuteInputBehavior(RotationAction action) {
-        switch (action.Behavior) {
-            case ActionBehavior.KeyPress:
-                Log($"[{action.Name}]: {action.Reason}");
-                // Force-release any legacy keys stuck in the buffer before executing a standard blip
-                SafeReleaseCurrentKey();
-                Input.KeyDown(action.Key);
-                Input.KeyUp(action.Key);
-                break;
-            case ActionBehavior.KeyHold:
-                Log($"[{action.Name}]: {action.Reason}");
-                // Only send KeyDown if we aren't already holding this exact key down
-                if (_currentlyHeldKey != action.Key) {
-                    SafeReleaseCurrentKey(); // Drop old key if switching channels
-                    Input.KeyDown(action.Key);
-                    _currentlyHeldKey = action.Key;
-                }
-                break;
-            case ActionBehavior.KeyRelease:
-                Log($"[{action.Name}]: {action.Reason}");
-                if (_currentlyHeldKey == action.Key || action.Key == Keys.None) {
-                    Input.KeyUp(_currentlyHeldKey);
-                    _currentlyHeldKey = Keys.None;
-                }
-                break;
+        if (action.Behavior == ActionBehavior.KeyRelease) {
+            LogAction(action);
+            SafeReleaseCurrentKey();
+            return;
         }
+
+        if (_currentlyHeldKey != Keys.None && _currentlyHeldKey != action.Key) {
+            SafeReleaseCurrentKey();
+        }
+
+        if (action.Behavior == ActionBehavior.KeyHold) {
+            if (_currentlyHeldKey == Keys.None) {
+                LogAction(action);
+                if (action.Skill != null) action.Skill.Send();
+
+                Input.KeyDown(action.Key);
+                _currentlyHeldKey = action.Key;
+                _currentlyHeldSkill = action.Skill;
+            }
+            return;
+        }
+        if (action.Behavior == ActionBehavior.KeyPress) {
+            LogAction(action);
+            if (action.Skill != null) action.Skill.Send();
+
+            Input.KeyDown(action.Key);
+            Input.KeyUp(action.Key);
+            //Input.KeyPressRelease(action.Key);
+        }
+
     }
+
     private void SafeReleaseCurrentKey() {
-        //Log($"Releasing current key: {_currentlyHeldKey}");
+        Log($"Release key: {_currentlyHeldKey}");
         if (_currentlyHeldKey != Keys.None) {
             Input.KeyUp(_currentlyHeldKey);
             _currentlyHeldKey = Keys.None;
+            _currentlyHeldSkill = null;
         }
     }
 
-
+    public bool IsSkillHeld(RotationSkillBase skill) {
+        return _currentlyHeldSkill == skill;
+    }
+    public bool IsKeyHeld(Keys key) {
+        return _currentlyHeldKey == key ;
+    }
     private void Log(string msg) {
-        DBug.Log(msg, !Settings.LogInBackground); 
+        if (!string.IsNullOrEmpty(msg)) DBug.Log(msg, !Settings.LogInBackground);
+    }
+    private void LogAction(RotationAction action) {
+        if (action == null) return;
+
+        var logMsg = "";
+        if (action.Behavior == ActionBehavior.KeyPress) logMsg = $"[{action.Name}]: {action.Reason}";
+        if (action.Behavior == ActionBehavior.KeyHold) logMsg = $"[{action.Name}]: {action.Reason}";
+        if (action.Behavior == ActionBehavior.KeyRelease) logMsg = $"[{action.Name}]: {action.Reason}";
+        Log(logMsg);
+
+        _combatLog.Enqueue((Environment.TickCount, action));
+        while (_combatLog.Count > Settings.CombatLog_MaxEntries) {
+            _combatLog.Dequeue();
+        }
     }
 
     public void Render() {
         DBug.Monitor("Engine", "Lock Active:",  _inputLockoutTimer > 0);
         DBug.Monitor("Engine", "Lock Duration:", $"{_inputLockoutTimer}ms");
+
+        RenderCombatLog();
     }
 
+    //~~~~| Combat LOG HUD |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    private readonly Queue<( int timeOfEntry, RotationAction action)> _combatLog = new();
 
+    public void RenderCombatLog() {
+        if (!Settings.CombatLog_Show) return;
+
+        var aliveEntries = _combatLog
+            .Where(e => (Environment.TickCount - e.timeOfEntry) < (Settings.CombatLog_EntryTTL * 1000f))
+            .ToList();
+        if (aliveEntries.Count == 0) return;
+
+        ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.AlwaysAutoResize;
+        if (Settings.CombatLog_Lock) flags |= ImGuiWindowFlags.NoInputs;
+
+        DXTPadding windowPadding = new(8);
+        SVector2 itemSpacing = new(0,3);
+        int textSpacing = 10;
+
+
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Settings.CombatLog_BGColor.ToImGui());
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new SVector2(0, 0));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 8);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, itemSpacing);
+        if (ImGui.Begin("CombatLogWindow", ref Settings.CombatLog_Show, flags)) {
+            ImGui.Dummy(new SVector2(0, windowPadding.Top - itemSpacing.Y));
+
+            foreach (var entry in aliveEntries) {
+                int entryAge = Environment.TickCount - entry.timeOfEntry;
+                float entryTTL = Settings.CombatLog_EntryTTL * 1000f;
+
+                float currentAlpha;
+                if (entryAge > (entryTTL - 1000f)) {
+                    float timeRemaining = Math.Max(0, entryTTL - entryAge);
+                    currentAlpha = 1 * (timeRemaining / 2000f);
+                }
+                else {
+                    currentAlpha = 1;
+                }
+
+                var nameColor = Settings.CombatLog_NameColor.ToImguiVec4();
+                nameColor.W *= currentAlpha;
+                var behaviourColor = Settings.CombatLog_BehaviourColor.ToImguiVec4();
+                behaviourColor.W *= currentAlpha;
+                var reasonColor = Settings.CombatLog_ReasonColor.ToImguiVec4();
+                reasonColor.W *= currentAlpha;
+
+                float totalWidth = ImGui.CalcTextSize(entry.action.Name).X
+                                    + textSpacing
+                                    + ImGui.CalcTextSize(entry.action.BehaviorToString).X
+                                    + textSpacing
+                                    + ImGui.CalcTextSize(entry.action.Reason).X;
+
+                float windowWidth = ImGui.GetWindowWidth();
+                float leftDummyWidth = Math.Max(windowPadding.Left, (windowWidth - totalWidth) * 0.5f);
+
+                ImGui.Dummy(new SVector2(leftDummyWidth, 0));
+                ImGui.SameLine();
+                ImGui.TextColored(nameColor, entry.action.Name);
+                ImGui.SameLine(0, textSpacing);
+                ImGui.TextColored(behaviourColor, entry.action.BehaviorToString);
+                ImGui.SameLine(0, textSpacing);
+                ImGui.TextColored(reasonColor, entry.action.Reason);
+                ImGui.SameLine();
+                ImGui.Dummy(new SVector2(windowPadding.Right, 0));
+            }
+
+            ImGui.Dummy(new SVector2(0, windowPadding.Bottom - itemSpacing.Y));
+        }
+        ImGui.End();
+
+        ImGui.PopStyleVar(4);
+        ImGui.PopStyleColor();
+    }
 
 }
 

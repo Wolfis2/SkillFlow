@@ -4,6 +4,7 @@ using ImGuiNET;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
 using Graphics = ExileCore2.Graphics;
+using DieselExileTools.Common.Structs;
 
 namespace DieselExileTools;
 public static partial class DXT {
@@ -18,56 +19,54 @@ public static partial class DXT {
         public override bool Equals(object? obj) => obj is ColorSegment other && Equals(other);
         public override int GetHashCode() => HashCode.Combine(Text, Color);
     }
+    public record ColoredTextOptions {
+        public SColor DefaultColor { get; set; } = SColor.White;
+        public SColor BgColor { get; set; } = SColor.Transparent;
+        public SColor BorderColor { get; set; } = SColor.Transparent; 
+        public DXTPadding Padding { get; set; } = new DXTPadding(1);
+        public int Rounding { get; set; } = 0;
+        public int BorderThickness { get; set; } = 1; 
+
+        public static readonly ColoredTextOptions Default = new();
+    }
 
     public class ColoredText
     {
-        public IReadOnlyList<ColorSegment> Segments { get; } // immutable so we can cache values like width
-        private float? _width;
-        private float? _height;
-        private SVector2? _size;
+        private readonly List<ColorSegment> _segments = new();
+        public IReadOnlyList<ColorSegment> Segments => _segments;
+        private readonly Graphics _graphics;
 
         /// <summary>Gets the total width of the colored text in pixels (cached after first calculation).</summary>
-        public float Width {
-            get {
-                if (_width == null) {
-                    float w = 0;
-                    foreach (var seg in Segments)
-                        w += ImGui.CalcTextSize(seg.Text).X;
-                    _width = w;
-                }
-                return _width.Value;
-            }
-        }
-
+        public float Width => _segments.Sum(seg => _graphics.MeasureText(seg.Text).X);
         /// <summary>Gets the height of the colored text in pixels (cached after first calculation).</summary>
-        public float Height {
-            get {
-                _height ??= ImGui.CalcTextSize("A").Y;
-                return _height.Value;
-            }
-        }
+        public float Height => _graphics.MeasureText("A").Y;
 
         /// <summary>Gets the total size (width and height) of the colored text in pixels (cached after first calculation).</summary>
-        public SVector2 Size {
-            get {
-                if (_size == null)
-                    _size = new SVector2(Width, Height);
-                return _size.Value;
-            }
-        }
+        public SVector2 Size => new(Width, Height);
 
         /// <summary>Gets the number of color segments in this text.</summary>
         public int Count => Segments.Count;
 
-        public ColoredText(string input) {
-            if (input is null) input = string.Empty;
-            var segments = ParseSegments(input);
-            Segments = segments.AsReadOnly();
+        public void Add(string text, SColor color = default) {
+            _segments.Add(new ColorSegment(text, color));
         }
 
-        public ColoredText(string input, SColor color) : this(new List<ColorSegment> { new(input ?? string.Empty, color) }) { }
+        public ColoredText(Graphics graphics) {
+            _graphics = graphics;
+        }
 
-        public ColoredText(IEnumerable<ColorSegment> segments) => Segments = segments.ToList().AsReadOnly();
+        // Pass the graphics instance to all constructors
+        public ColoredText(Graphics graphics, string input) : this(graphics) {
+            if (input != null) _segments.AddRange(ParseSegments(input));
+        }
+
+        public ColoredText(Graphics graphics, IEnumerable<ColorSegment> segments) : this(graphics) {
+            _segments.AddRange(segments);
+        }
+
+        public ColoredText(Graphics graphics, string input, SColor color) : this(graphics) {
+            _segments.Add(new ColorSegment(input ?? string.Empty, color));
+        }
 
         /// <summary>Returns the concatenated plain text (without color information).</summary>
         public string ToUncoloredString() {
@@ -80,24 +79,46 @@ public static partial class DXT {
         public override string ToString() => ToUncoloredString();
 
         /// <summary>
-        /// Draws the colored text at the specified position using the given Graphics.
-        /// If a segment does not specify a color, the provided <paramref name="defaultColor"/> is used; if not set, white is used.
+        /// Draws the colored text with optional background and border styling.
         /// </summary>
-        public void Draw(Graphics g, SVector2 pos, SColor? defaultColor = null) {
-            // Keep your exact default logic
-            defaultColor ??= SColor.White;
-            float x = pos.X;
-            foreach (var seg in Segments) {
-                // Keep your exact IsEmpty fallback logic
-                var color = seg.Color.IsEmpty ? defaultColor.Value : seg.Color;
+        /// <param name="g">The graphics interface.</param>
+        /// <param name="pos">The starting screen position.</param>
+        /// <param name="options">Styling configuration; uses defaults if null.</param>
+        /// <returns>The total size of the drawn element.</returns>
+        public SVector2 Draw(SVector2 pos, ColoredTextOptions options = null) {
+            options ??= ColoredTextOptions.Default;
 
-                g.DrawText(seg.Text, new SVector2(x, pos.Y), color);
+            float width = 0;
+            foreach (var seg in Segments) width += _graphics.MeasureText(seg.Text).X;
+            float height = _graphics.MeasureText("A").Y;
 
-                // Use your current Graphics measure method
-                x += g.MeasureText(seg.Text).X;
+            SVector2 size = new(width + options.Padding.Left + options.Padding.Right,
+                                height + options.Padding.Top + options.Padding.Bottom);
+
+            float rawX = pos.X - options.Padding.Left;
+            float rawY = pos.Y - options.Padding.Top;
+            SVector2 topLeft = new(MathF.Floor(rawX) + 0.5f, MathF.Floor(rawY) + 0.5f);
+            SVector2 sizeSnapped = new(MathF.Round(size.X), MathF.Round(size.Y));
+            SVector2 bottomRight = topLeft + sizeSnapped;
+
+            if(options.BgColor.A > 0) {
+                _graphics.DrawBox(topLeft, bottomRight, options.BgColor, options.Rounding);
             }
-        }
+            if (options.BorderColor.A > 0 && options.BorderThickness > 0) {            
+                _graphics.DrawFrame(topLeft, bottomRight, options.BorderColor, options.Rounding, options.BorderThickness, 0);
+            }
 
+            float textX = topLeft.X + options.Padding.Left;
+            float textY = pos.Y;
+
+            foreach (var seg in Segments) {
+                var color = seg.Color.IsEmpty ? options.DefaultColor : seg.Color;
+                _graphics.DrawText(seg.Text, new SVector2(textX, textY), color);
+                textX += _graphics.MeasureText(seg.Text).X;
+            }
+
+            return size;
+        }
 
         /// <summary>Returns a new instance truncated to fit within the specified width, appending an ellipsis if needed.</summary>
         public ColoredText Ellipsize(float maxWidth, string ellipsis = "...") {
@@ -133,7 +154,7 @@ public static partial class DXT {
             // If no truncation was needed, return this
             if (result.Count == Segments.Count && result.SequenceEqual(Segments))
                 return this;
-            return new ColoredText(result);
+            return new ColoredText(_graphics, result);
         }
 
         // Private parser

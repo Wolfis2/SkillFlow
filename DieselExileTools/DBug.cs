@@ -260,6 +260,7 @@ public static class DBug {
                 windowHeight = 20; // titel bar
                 var startinPos = ImGui.GetCursorScreenPos();
                 ImGui.Indent(3);
+                bool shiftHeld = ImGui.GetIO().KeyShift;
 
                 foreach (var categoryPair in monitoredVariables) {
                     bool isCollapsed = Settings.CategoryPanelsCollapsed[categoryPair.Key];

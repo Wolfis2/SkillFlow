@@ -2,6 +2,7 @@
 using DieselExileTools.Common;
 using SVector2 = System.Numerics.Vector2;
 using SColor = System.Drawing.Color;
+using DieselExileTools.Common.Structs;
 
 namespace DieselExileTools.ExileCore2;
 
@@ -28,6 +29,9 @@ public static partial class DXT {
                 }
             }
         }
+
+
+        
 
     }
 }

@@ -50,9 +50,9 @@ public static partial class DXT
         /// Draws a color swatch widget for the specified color.
         /// When the swatch is clicked, a color picker popup appears. 
         /// </summary>
-        public static void Draw(string uniqueID, string label, ref SColor color, Options options = null)
+        public static void Draw(string uniqueID, string tooltip, ref SColor color, Options options = null)
         {
-            InternalDraw(uniqueID, label, ref color, options);
+            InternalDraw(uniqueID, tooltip, ref color, options);
         }
 
     }

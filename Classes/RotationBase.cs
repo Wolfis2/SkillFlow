@@ -5,7 +5,7 @@ using System.Text;
 
 namespace SkillFlow;
 
-public abstract class BaseRotation {
+public abstract class RotationBase {
     public abstract string Name { get; }
     public abstract string Author { get; }
     public abstract string Description { get; }
@@ -14,7 +14,7 @@ public abstract class BaseRotation {
     protected Settings PluginSettings => Plugin.Settings;
     protected ExileCore2.GameController GameController => Plugin.GameController;
     protected ExileCore2.Graphics Graphics => Plugin.Graphics;
-    protected BaseRotation(Plugin plugin) {
+    protected RotationBase(Plugin plugin) {
         Plugin = plugin;
     }
     public object GetSettings() {
@@ -24,6 +24,10 @@ public abstract class BaseRotation {
         var prop = GetType().GetProperty("Settings");
         return prop?.GetValue(this);
     }
+    protected bool IsSkillHeld(RotationSkillBase skill) => Plugin.Engine.IsSkillHeld(skill);
+    protected bool IsKeyHeld(Keys key) => Plugin.Engine.IsKeyHeld(key);
+    protected RotationSkillBase HeldSkill => Plugin.Engine.HeldSkill;
+    protected Keys HeldKey => Plugin.Engine.HeldKey;
 
     public abstract void Initialize();
     public abstract void DrawSettings();

@@ -24,6 +24,7 @@ public static partial class DXT
             public float Max { get; set; } = 100f;
             public float Step { get; set; } = 1f;
             public float? ShiftStep { get; set; }
+            public string? Format { get; set; } = null; 
             public SColor BackgroundColor { get; set; } = DXTC.Colors.Input;
             public SColor BorderColor { get; set; } = SColor.Black;
             public SColor GripColor { get; set; } = DXTC.Colors.Button;
@@ -85,13 +86,13 @@ public static partial class DXT
             ImGui.SetCursorScreenPos(controlRect.TopLeft);
             if (isInt) {
                 int int_value = (int)Math.Round(value);
-                if (ImGui.SliderInt($"##{uniqueID}slider", ref int_value, (int)options.Min, (int)options.Max)) {
+                if (ImGui.SliderInt($"##{uniqueID}slider", ref int_value, (int)options.Min, (int)options.Max, options.Format)) {
                     value = int_value;
                     changed = true;
                 }
             }
             else {
-                if (ImGui.SliderFloat($"##{uniqueID}slider", ref value, options.Min, options.Max)) {
+                if (ImGui.SliderFloat($"##{uniqueID}slider", ref value, options.Min, options.Max, options.Format)) {
                     changed = true;
                 }
             }

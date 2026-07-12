@@ -13,8 +13,10 @@ public static partial class DXTC {
 
         public static readonly SColor Panel = Color.FromHSLA(220, .15f, .15f);
         public static readonly SColor PanelInnerGlow = Color.FromRGBA(255, 255, 255, 5);
-
         public static readonly SColor PanelHeader = Color.FromHSLA(220, .15f, .24f);
+
+        public static readonly SColor Menu = Color.FromHSLA(220, .15f, .22f); // bcakground clor of controls that usually sit over a panel so lighten
+
 
         public static readonly SColor ControlRed = Color.FromHSLA(0, .80f, .24f);
         public static readonly SColor ControlGreen = Color.FromHSLA(120, .70f, .30f);

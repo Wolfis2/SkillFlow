@@ -3,7 +3,7 @@ using DieselExileTools.ExileCore2;
 using ExileCore2.Shared.Interfaces;
 using ExileCore2.Shared.Nodes;
 using Newtonsoft.Json;
-using SDColor = System.Drawing.Color;
+using SColor = System.Drawing.Color;
 using SVector4 = System.Numerics.Vector4;
 
 namespace SkillFlow;
@@ -26,12 +26,22 @@ public sealed class Settings : ISettings {
     public bool DrawSettingsOpen = true;
     public bool RotationUpdaterOpen = true;
 
-    public bool WeaponTooltip = true;
-    public bool WeaponTooltipDebug = false;
-
 
     public string SelectedRotationName { get; set; } = "";
-
     public List<RotationRepo> InstalledRotations { get; set; } = new List<RotationRepo>();
+
+
+    public bool CombatLog_Open = true;
+    public bool CombatLog_Show = true;
+    public bool CombatLog_Lock = true;
+    public float CombatLog_EntryTTL = 10.0f;
+    public int CombatLog_MaxEntries = 5;
+
+    public SColor CombatLog_BGColor = SColor.FromArgb(200,0,0,0);
+    public SColor CombatLog_NameColor = SColor.FromArgb(0, 176, 255);
+    public SColor CombatLog_BehaviourColor = SColor.FromArgb(255, 214, 0);
+    public SColor CombatLog_ReasonColor = SColor.FromArgb(207, 216, 220);
+
+
 
 }

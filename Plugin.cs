@@ -17,10 +17,7 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     private UserInterface UserInterface => _userInterface ??= new UserInterface(this);
 
     private Engine _engine;
-    private Engine Engine => _engine ??= new(this);
-
-    private Tooltip _tooltip;
-    private Tooltip Tooltip => _tooltip ??= new(this);
+    public Engine Engine => _engine ??= new(this);
 
     public Dictionary<string, object> AllRotationSettings { get; set; } = new();
 
@@ -110,13 +107,12 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     public override void Render() {
         Engine.Render();
         DBug.Render();
-        Tooltip.Render();
         
         if (LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) activeRotation.Render();
     }
 
     //--| Rotations |--------------------------------------------------------------------------------------------------------
-    public Dictionary<string, BaseRotation> LoadedRotations { get; } = new();
+    public Dictionary<string, RotationBase> LoadedRotations { get; } = new();
     private void Initialise_Rotations() {
         if (!Directory.Exists(ConfigDirectory)) {
             Directory.CreateDirectory(ConfigDirectory);
@@ -187,11 +183,11 @@ public class Plugin : BaseSettingsPlugin<Settings> {
         LoadedRotations.Clear();
         var rotationTypes = Assembly.GetExecutingAssembly()
             .GetTypes()
-            .Where(t => t.IsSubclassOf(typeof(BaseRotation)) && !t.IsAbstract);
+            .Where(t => t.IsSubclassOf(typeof(RotationBase)) && !t.IsAbstract);
 
         foreach (var type in rotationTypes) {
             try {
-                if (Activator.CreateInstance(type, new object[] { this }) is BaseRotation rotation) {
+                if (Activator.CreateInstance(type, new object[] { this }) is RotationBase rotation) {
                     object liveSettingsInstance = rotation.GetSettings();
 
                     if (liveSettingsInstance != null) {
@@ -229,5 +225,57 @@ public class Plugin : BaseSettingsPlugin<Settings> {
             Settings.SelectedRotationName = LoadedRotations.Keys.First();
         }
     }
+
+    private void LoadRotation() {
+
+        LoadedRotations.Clear();
+        var rotationTypes = Assembly.GetExecutingAssembly()
+            .GetTypes()
+            .Where(t => t.IsSubclassOf(typeof(RotationBase)) && !t.IsAbstract);
+
+        foreach (var type in rotationTypes) {
+            try {
+                if (Activator.CreateInstance(type, new object[] { this }) is RotationBase rotation) {
+                    object liveSettingsInstance = rotation.GetSettings();                                     
+
+                    if (AllRotationSettings.TryGetValue(rotation.Name, out var savedData)) {
+                        // 1. Convert the saved data into a JObject
+                        var savedJObject = Newtonsoft.Json.Linq.JObject.FromObject(savedData);
+
+                        // 2. Map the data directly into your live instance
+                        // This bypasses the Serializer settings that are breaking your save
+                        foreach (var property in savedJObject.Properties()) {
+                            var prop = liveSettingsInstance.GetType().GetProperty(property.Name);
+                            if (prop != null && prop.CanWrite) {
+                                // This manually sets the value on the live instance
+                                // Json.NET will automatically convert the JToken to the correct type (List, int, bool)
+                                prop.SetValue(liveSettingsInstance, property.Value.ToObject(prop.PropertyType));
+                            }
+                        }
+                    }
+
+                    // Always store the updated live instance back
+                    AllRotationSettings[rotation.Name] = Newtonsoft.Json.Linq.JObject.FromObject(liveSettingsInstance);
+
+                    rotation.Initialize();
+                    LoadedRotations[rotation.Name] = rotation;
+                }
+            }
+            catch (Exception ex) {
+                DBug.Log($"Failed to load rotation {type.Name}: {ex}", false);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(Settings.SelectedRotationName) &&
+            !LoadedRotations.ContainsKey(Settings.SelectedRotationName)) {
+            Settings.SelectedRotationName = LoadedRotations.Count > 0 ? LoadedRotations.Keys.First() : null;
+        }
+
+        if (string.IsNullOrEmpty(Settings.SelectedRotationName) && LoadedRotations.Count > 0) {
+            Settings.SelectedRotationName = LoadedRotations.Keys.First();
+        }
+    }
+
+
 
 }

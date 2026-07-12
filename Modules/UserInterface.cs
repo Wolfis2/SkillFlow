@@ -173,8 +173,6 @@ public sealed class UserInterface : PluginModule {
         }
         ImGui.Checkbox("Enable Rotation in hideout", ref Settings.RunInHideout);
 
-        ImGui.Checkbox("Weapon DPS Tooltip", ref Settings.WeaponTooltip);
-
         var loadedRotations = Plugin.LoadedRotations;
 
         if (loadedRotations == null || loadedRotations.Count == 0) {
@@ -251,6 +249,46 @@ public sealed class UserInterface : PluginModule {
 
             ImGui.Unindent();
         }
+        if (DXT.CollapsingHeader("Combat Log", ref Settings.CombatLog_Open)) {
+            ImGui.Indent();
+
+            DXT.Checkbox.Draw("Show Floating Combat Log", ref Settings.CombatLog_Show);
+            DXT.Checkbox.Draw("Lock Floating Combat Log", ref Settings.CombatLog_Lock);
+
+            DXT.Slider.Draw("CombatLog_EntryTTL", ref Settings.CombatLog_EntryTTL, new DXT.Slider.Options { Width= 100, Max=10, Step=.1f, Format= "%.1fs" } );
+            ImGui.SameLine();
+            ImGui.Text("Entry time to live");
+
+            DXT.Slider.Draw("Max Entries", ref Settings.CombatLog_MaxEntries, new DXT.Slider.Options { Width = 100, Max = 10 });
+            ImGui.SameLine();
+            ImGui.Text("Max Entries");
+
+            ImGui.Separator();
+
+            DXT.ColorSelect.Draw("CombatLog_BGColor", "Combat Log BG Color", ref Settings.CombatLog_BGColor);
+            ImGui.SameLine();
+            ImGui.Text("Combat Log BG Color");
+
+            DXT.ColorSelect.Draw("CombatLog_NameColor", "Entry Name Color", ref Settings.CombatLog_NameColor);
+            ImGui.SameLine();
+            ImGui.Text("Entry Name Color");
+
+            DXT.ColorSelect.Draw("CombatLog_BehaviourColor", "Entry Behaviour Color", ref Settings.CombatLog_BehaviourColor);
+            ImGui.SameLine();
+            ImGui.Text("Entry Behaviour Color");
+
+            DXT.ColorSelect.Draw("CombatLog_ReasonColor", "Entry Reason Color", ref Settings.CombatLog_ReasonColor);
+            ImGui.SameLine();
+            ImGui.Text("Entry Reason Color");
+
+
+
+            ImGui.Unindent();
+        }
+
+
+
+
 
     }
 

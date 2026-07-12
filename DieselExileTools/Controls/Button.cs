@@ -33,7 +33,14 @@ public static partial class DXT
         }
 
         // Normal button
-        public static bool Draw(string uniqueId, Options? options = null)
+        public static bool Draw(string label) {
+            if (string.IsNullOrEmpty(label)) throw new ArgumentException("label cannot be null or empty", nameof(label));
+
+            var clickType = InternalDraw($"##{label}", new Options() { Label= label }, null);
+            return clickType != ClickType.None;
+        }
+
+        public static bool Draw(string uniqueId, Options options)
         {
             var clickType = InternalDraw(uniqueId, options, null);
             return clickType != ClickType.None;
@@ -53,7 +60,7 @@ public static partial class DXT
         private static ClickType InternalDraw(string uniqueId, Options? options, bool? checkedState)
         {
             if (string.IsNullOrEmpty(uniqueId)) throw new ArgumentException("uniqueId cannot be null or empty", nameof(uniqueId));
-            if (options == null) throw new ArgumentNullException(nameof(options), "Options cannot be null");
+            options ??= new Options(); 
 
             int width = options.Width switch
             {

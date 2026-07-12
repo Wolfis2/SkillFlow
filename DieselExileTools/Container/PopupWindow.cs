@@ -50,7 +50,16 @@ public static partial class DXT
             ImGui.SetNextWindowPos(ImGui.GetMousePos() + offset, ImGuiCond.Always);
             ImGui.OpenPopup($"##{unique_id}POPUP");
         }
+        public static void Open(string unique_id) {
+            var viewportCenter = ImGui.GetMainViewport().GetCenter();
+            var snappedCenter = new SVector2(
+                MathF.Floor(viewportCenter.X),
+                MathF.Floor(viewportCenter.Y)
+            );
 
+            ImGui.SetNextWindowPos(snappedCenter, ImGuiCond.Always, new SVector2(0.5f, 0.5f));
+            ImGui.OpenPopup($"##{unique_id}POPUP");
+        }
 
         public static bool Begin(string unique_id, Options options)
         {
