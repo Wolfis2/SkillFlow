@@ -814,20 +814,12 @@ public class BowsRoTA_Rotation : RotationBase {
                 return new RotationAction(Skills.Snipe, "Debuff_Frozen && Buff_Barrage", Skills.GetKey(Skills.Snipe), ActionBehavior.KeyHold, keyholdLockout);
             }
         }
-        // BARRAGE + ICE TIPPED + ICE SHOT
-        if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceTipped) && !PlayerBuffs.Barrage.IsActive && PlayerBuffs.IceTip.IsActive && Skills.IceShot.CanUse() && Skills.Barrage.CanUse()) {
-            return new RotationAction(Skills.Barrage, "!Buff_Barrage && Buff_IceTip", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
-        }
-        // BARRAGE + ICE SHOT
-        if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceShot) && !PlayerBuffs.Barrage.IsActive && Skills.IceShot.CanUse() && Skills.Barrage.CanUse()) {
-            return new RotationAction(Skills.Barrage, "!Buff_Barrage", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
-        }
         // BOW SHOT - CULL
         if (Targets.IsTargetValid(profileSettings.BowShotCull) && Targets.TargetIsCullable && Skills.BowShot.CanUse()) {
             return new RotationAction(Skills.BowShot, "Culling", Skills.GetKey(Skills.BowShot), ActionBehavior.KeyHold, keyholdLockout);
         }
         // FROST BOMB
-        if (Targets.IsTargetValid(profileSettings.FrostBomb) && !TargetDebuffs.ElementalExposure.IsActive && Skills.FrostBomb.CanUse()) {
+        if (Targets.IsTargetValid(profileSettings.FrostBomb) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.ElementalExposure.IsActive && Skills.FrostBomb.CanUse()) {
             return new RotationAction(Skills.FrostBomb, "!Debuff_ElementalExposure", Skills.GetKey(Skills.FrostBomb), Skills.FrostBomb.CastTimeMS);
         }
         // ICE TIPPED ARROWS
@@ -835,19 +827,19 @@ public class BowsRoTA_Rotation : RotationBase {
             return new RotationAction(Skills.IceTipArrow, "!Buff_IceTip", Skills.GetKey(Skills.IceTipArrow), Skills.IceTipArrow.CastTimeMS);
         }
         // FREEZING MARK MONSTER DEBUFF
-        if (Targets.IsTargetValid(profileSettings.FreezingMark) && PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && Skills.FreezingMark.CanUse()) {
+        if (Targets.IsTargetValid(profileSettings.FreezingMark) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && Skills.FreezingMark.CanUse()) {
             return new RotationAction(Skills.FreezingMark, "!Debuff_FreezingMark", Skills.GetKey(Skills.FreezingMark), Skills.FreezingMark.CastTimeMS);
         }
         // FREEZING MARK PLAYER BUFF
-        if (Targets.IsTargetValid(profileSettings.FreezingMarkBuff) && PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && !PlayerBuffs.FreezingMark.IsActive && Skills.FreezingMark.CanUse()) {
+        if (Targets.IsTargetValid(profileSettings.FreezingMarkBuff) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && !PlayerBuffs.FreezingMark.IsActive && Skills.FreezingMark.CanUse()) {
             return new RotationAction(Skills.FreezingMark, "!Buff_FreezingMark", Skills.GetKey(Skills.FreezingMark), Skills.FreezingMark.CastTimeMS);
         }
         // TORNADO SHOT
-        if (Targets.IsNearbyCursorAllowed(profileSettings.TornadoShot) && PlayerBuffs.Barrage.IsActive && CanCastTornado() ) {
+        if (Targets.IsNearbyCursorAllowed(profileSettings.TornadoShot) && !PlayerBuffs.Barrage.IsActive && CanCastTornado() ) {
             return new RotationAction(Skills.TornadoShot, "!ActiveTornado", Skills.GetKey(Skills.TornadoShot), Skills.TornadoShot.CastTimeMS);
         }
         // FREEZING SALVO
-        if (Targets.IsTargetValid(profileSettings.FreezingSalvo) && PlayerBuffs.Barrage.IsActive && !TargetDebuffs.Frozen.IsActive && Skills.FreezingSalvo.CanUse() && PlayerBuffs.FreezingSalvo.Charges > 8) {
+        if (Targets.IsTargetValid(profileSettings.FreezingSalvo) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.Frozen.IsActive && Skills.FreezingSalvo.CanUse() && PlayerBuffs.FreezingSalvo.Charges > 8) {
             return new RotationAction(Skills.FreezingSalvo, "!Debuff_Frozen", Skills.GetKey(Skills.FreezingSalvo), Skills.FreezingSalvo.CastTimeMS);
         }
         // LIGHTNING RODS
@@ -864,6 +856,14 @@ public class BowsRoTA_Rotation : RotationBase {
             if (ActiveRodCount < profileSettings.RodRequiredCount) {
                 return new RotationAction(Skills.LightningRod, "Deploy Normal Rods", Skills.GetKey(Skills.LightningRod), Skills.LightningRod.CastTimeMS);
             }
+        }
+        // BARRAGE + ICE TIPPED + ICE SHOT
+        if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceTipped) && !PlayerBuffs.Barrage.IsActive && PlayerBuffs.IceTip.IsActive && Skills.IceShot.CanUse() && Skills.Barrage.CanUse()) {
+            return new RotationAction(Skills.Barrage, "!Buff_Barrage && Buff_IceTip", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
+        }
+        // BARRAGE + ICE SHOT
+        if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceShot) && !PlayerBuffs.Barrage.IsActive && Skills.IceShot.CanUse() && Skills.Barrage.CanUse()) {
+            return new RotationAction(Skills.Barrage, "!Buff_Barrage", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
         }
         // LIGHTNING ARROW
         if (HasTargetInCursorRange(profileSettings.LigntningArrow_CheckForTarget) && Skills.LightningArrow.CanUse()) {
