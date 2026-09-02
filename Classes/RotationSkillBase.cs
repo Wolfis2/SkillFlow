@@ -9,14 +9,16 @@ namespace SkillFlow;
 
 
 public abstract class RotationSkillBase {
-    // Logic members
     protected bool _skill_CanBeUsed = false;
     protected bool _canUse = false;
     protected TimeSpan _lastSend = TimeSpan.Zero;
 
-    // Shared properties
     public string Name { get; set; } = "";
     public string ID { get; set; } = "";
+    public abstract Keys Key { get; }
+
+    public bool Exists { get; set; } = false;
+    public bool IsOnSkillBar { get; set; } = false;
     public int WardCost { get; protected set; }
     public int ManaCost { get; protected set; }
     public int CastTimeMS { get; protected set; }
@@ -37,6 +39,8 @@ public abstract class RotationSkillBase {
     }
 
     public virtual void Reset() {
+        Exists = false;
+        IsOnSkillBar = false;
         ManaCost = 0;
         WardCost = 0;
         CastTimeMS = 0;
@@ -47,9 +51,13 @@ public abstract class RotationSkillBase {
         if (skill.Stats.TryGetValue(GameStat.ManaCost, out var manaCost)) ManaCost = manaCost;
         if (skill.Stats.TryGetValue(GameStat.WardCost2, out var wardCost)) WardCost = wardCost;
 
-        _skill_CanBeUsed = skill.CanBeUsed;
+        IsOnSkillBar = skill.IsOnSkillBar;
+        Exists = true;
 
-        _canUse = _skill_CanBeUsed;
+        _skill_CanBeUsed = skill.CanBeUsed;
+        //_canUse = _skill_CanBeUsed;
+        _canUse = _skill_CanBeUsed && IsOnSkillBar;
+
         if (_canUse && ManaCost > 0 && player_life.Mana.Current < ManaCost) _canUse = false;
         if (_canUse && WardCost > 0 && player_life.Ward.Current < WardCost) _canUse = false;
 

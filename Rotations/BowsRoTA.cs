@@ -15,11 +15,13 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using static DieselExileTools.ExileCore2.DXT.Keyboard;
 using static DieselExileTools.ExileCore2.DXT.Tooltip;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
 using SVector4 = System.Numerics.Vector4;
+using Keys = System.Windows.Forms.Keys;
 
 namespace SkillFlow;
 
@@ -58,7 +60,8 @@ public class BowsRoTA_Rotation : RotationBase {
         public RaritySettings FreezingMarkBuff = new();
 
         public RaritySettings FreezingSalvo = new();
-        public RaritySettings LightningRod = new();        
+        public RaritySettings LightningRod = new();
+        public RaritySettings DetonateLiving = new();        
 
         public bool LigntningArrow_CheckForTarget = true;
         public bool IceShot_CheckForTarget = true;
@@ -92,21 +95,8 @@ public class BowsRoTA_Rotation : RotationBase {
 
         // Skills
         [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
-        public List<SkillSettings> Skills { get; set; } = new List<SkillSettings> {
-            new() { ID = "BarragePlayer",         Name = "Barrage",           Key = Keys.Oemcomma, WeaponSet = 0 },
-            new() { ID = "SnipePlayer",           Name = "Snipe",             Key = Keys.B,        WeaponSet = 0 },
-            new() { ID = "FrostBombPlayer",       Name = "Frost Bomb",        Key = Keys.N,        WeaponSet = 0 },
-            new() { ID = "IceTippedArrowsPlayer", Name = "Ice Tipped Arrows", Key = Keys.M,        WeaponSet = 0 },
-            new() { ID = "FreezingMarkPlayer",    Name = "Freezing Mark",     Key = Keys.F,        WeaponSet = 1 },
-            new() { ID = "TornadoShotPlayer",     Name = "Tornado Shot",      Key = Keys.R,        WeaponSet = 0 },
-            new() { ID = "FreezingSalvoPlayer",   Name = "Freezing Salvo",    Key = Keys.T,        WeaponSet = 0 },
-            new() { ID = "LightningRodPlayer",    Name = "Lightning Rod",     Key = Keys.E,        WeaponSet = 0 },
+        public List<SkillSettings> Skills { get; set; } = new();
 
-            new() { ID = "LightningArrowPlayer",  Name = "Lightning Arrow",   Key = Keys.V,        WeaponSet = 0 },
-            new() { ID = "IceShotPlayer",         Name = "Ice Shot",          Key = Keys.V,        WeaponSet = 0 },
-
-            new() { ID = "MeleeBowPlayer",        Name = "Bow Shot",          Key = Keys.V,        WeaponSet = 0 },
-        };
         [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
         public List<ProfileSettings> Profiles { get; set; } = new List<ProfileSettings>{
             // Profile 1
@@ -292,17 +282,16 @@ public class BowsRoTA_Rotation : RotationBase {
             DrawHotkey("Profile 3", ref Settings.Profile3_Key);
             ImGui.Separator();
 
-            foreach (var defaultSkillSetting in _defaultSettings.Skills) {
-                var skillID = defaultSkillSetting.ID;
-                if (!Settings.Skills.Any(s => s.ID == skillID)) Settings.Skills.Add(defaultSkillSetting);
-                var skillSetting = Settings.Skills.First(s => s.ID == skillID);
+            foreach (var skillSetting in Settings.Skills) {
+                var skill = Skills.GetSkill(skillSetting.ID);
+                if (skill == null) continue;
 
-                DrawSkillHotkey(skillSetting.Name, ref skillSetting.Key);
+                DrawSkillHotkey(skill.Name, ref skillSetting.Key);
                 ImGui.SameLine();
                 if (skillSetting.WeaponSet > 1) skillSetting.WeaponSet = 1;
                 DXT.Select.Draw($"{skillSetting.ID}WeaponSet", ref skillSetting.WeaponSet, new DXT.Select.Options { Width = 100, Height=22, Items = ["Weapon 1", "Weapon 2"] } );
                 ImGui.SameLine();
-                ImGui.Text(skillSetting.Name);
+                ImGui.Text(skill.Name);
             }
 
             ImGui.Unindent();
@@ -326,6 +315,8 @@ public class BowsRoTA_Rotation : RotationBase {
                 DrawSkillTargetRow($"{prefix}_BarrageIceShot", profile.BarrageIceShot, "Barrage + Ice Shot:", "Use Barrage for empowered Ice Shot");
 
                 DrawSkillTargetRow($"{prefix}_BowShotCull", profile.BowShotCull, "Bow Shot Cull:", "Cull target with bow shot. Dont enable this unless your bow shot can cull!!!");
+
+                DrawSkillTargetRow($"{prefix}_DetonateLiving", profile.DetonateLiving, "Detonate Living:", "Detonate Living");
 
                 DrawSkillTargetRow($"{prefix}_FrostBomb", profile.FrostBomb, "Frost Bomb:", "Use Frost Bomb on targets with no Elemental Exposure.");
                 DrawSkillTargetRow($"{prefix}_IceTipArrow", profile.IceTipped, "Ice Tipped Arrows:", "Use Ice Tipped Arrows if the buff is not active.");
@@ -430,56 +421,76 @@ public class BowsRoTA_Rotation : RotationBase {
         }
     }
 
-    private class Skill(string name, string id) : RotationSkillBase(name, id) { }
-    private static class Skills {
-        private static readonly IReadOnlyDictionary<string, Skill> _byId;
-        private static readonly Dictionary<Skill, SkillSettings> _settingCache = new();
 
-        public static readonly Skill Barrage = new("Barrage", "BarragePlayer");
-        public static readonly Skill Snipe = new("Snipe", "SnipePlayer");
-        public static readonly Skill IceShot = new("Ice Shot", "IceShotPlayer");
-        public static readonly Skill LightningRod = new("Lightning Rod", "LightningRodPlayer");
-        public static readonly Skill FrostBomb = new("Frost Bomb", "FrostBombPlayer");
-        public static readonly Skill IceTipArrow = new("Ice Tipped Arrows", "IceTippedArrowsPlayer");
-        public static readonly Skill FreezingSalvo = new("Freezing Salvo", "FreezingSalvoPlayer");
-        public static readonly Skill LightningArrow = new("Lightning Arrow", "LightningArrowPlayer");
-        public static readonly Skill FreezingMark = new("Freezing Mark", "FreezingMarkPlayer");
-        public static readonly Skill TornadoShot = new("Tornado Shot", "TornadoShotPlayer" );
-        public static readonly Skill BowShot = new("Bow Shot", "MeleeBowPlayer");
+    private class Skill : RotationSkillBase {
+        private SkillSettings _settings;
+        internal void BindSettings(SkillSettings settings) => _settings = settings;
+
+
+        public readonly Keys DefaultKey = Keys.None;
+        public override Keys Key => _settings.Key;
+
+        public readonly int DefaultWeaponSet = 0;
+        public int WeaponSet => _settings.WeaponSet;
+
+
+        public Skill(string name, string id, Keys key, int weaponSet) : base(name, id) {
+            DefaultKey = key;
+            DefaultWeaponSet = weaponSet;
+        }
+
+    }
+    private static class Skills {
+        private static readonly IReadOnlyDictionary<string, Skill> _skills;
+
+        public static readonly Skill Barrage = new("Barrage", "BarragePlayer", Keys.Oemcomma, 0);
+        public static readonly Skill Snipe = new("Snipe", "SnipePlayer", Keys.B, 0);
+        public static readonly Skill FrostBomb = new("Frost Bomb", "FrostBombPlayer", Keys.N, 0);
+        public static readonly Skill IceTipArrow = new("Ice Tipped Arrows", "IceTippedArrowsPlayer", Keys.M, 0);
+        public static readonly Skill FreezingMark = new("Freezing Mark", "FreezingMarkPlayer", Keys.F, 1);
+        public static readonly Skill TornadoShot = new("Tornado Shot", "TornadoShotPlayer", Keys.R, 0);
+        public static readonly Skill FreezingSalvo = new("Freezing Salvo", "FreezingSalvoPlayer", Keys.T, 0);
+        public static readonly Skill LightningRod = new("Lightning Rod", "LightningRodPlayer", Keys.E, 0);
+        public static readonly Skill LightningArrow = new("Lightning Arrow", "LightningArrowPlayer", Keys.V, 0);
+        public static readonly Skill IceShot = new("Ice Shot", "IceShotPlayer", Keys.V, 0);
+        public static readonly Skill BowShot = new("Bow Shot", "MeleeBowPlayer", Keys.V, 0);
+        public static readonly Skill DetonateLiving = new ("Detonate Living", "DetonateLivingPlayer", Keys.V, 0);
 
         static Skills() {
-            _byId = typeof(Skills)
+            _skills = typeof(Skills)
                 .GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Where(f => f.FieldType == typeof(Skill))
                 .Select(f => (Skill)f.GetValue(null)!)
                 .ToDictionary(s => s.ID);
         }
-
-        public static void SetSettings(DefaultSettings rotationSettings ) {
-            var fields = typeof(Skills).GetFields(BindingFlags.Public | BindingFlags.Static)
-                .Where(f => f.FieldType == typeof(Skill));
-            foreach (var field in fields) {
-                var skill = (Skill)field.GetValue(null)!;
+        public static void SetSettings(DefaultSettings rotationSettings) {
+            foreach (var skill in _skills.Values) {
                 var setting = rotationSettings.Skills.FirstOrDefault(s => s.ID == skill.ID);
 
                 if (setting == null) {
-                    DBug.Log($"CRITICAL: No setting found for Skill ID: {skill.ID}. Ensure this skill is defined in your settings file.", false);
+                    setting = new SkillSettings { ID = skill.ID, Key = skill.DefaultKey, WeaponSet = skill.DefaultWeaponSet };
+                    rotationSettings.Skills.Add(setting);
+                    DBug.Log($"Added missing skill setting for '{skill.ID}' (default key {skill.DefaultKey}).", false);
                 }
-                _settingCache[skill] = setting;
+
+                skill.BindSettings(setting);
             }
         }
-        public static Keys GetKey(Skill skill) => _settingCache[skill].Key;
-        public static int GetWeaponSet(Skill skill) => _settingCache.GetValueOrDefault(skill)?.WeaponSet ?? 0;
+        public static Skill? GetSkill(string id) {
+            _skills.TryGetValue(id, out var skill);
+            return skill;
+        }
+
         public static void Snapshot(Actor playerActor, Life playerLife, bool monitor) {
-            foreach (var skill in _byId.Values) skill.Reset();
+            foreach (var skill in _skills.Values) skill.Reset();
 
             foreach (var playerSkill in playerActor.ActorSkills) {
-                if (!_byId.TryGetValue(playerSkill.Name, out var skill)) continue;
-                if (playerSkill.WeaponSetBinding == GetWeaponSet(skill) && playerSkill.CanBeUsed) skill.SnapShot(playerSkill, playerLife);
+                if (!_skills.TryGetValue(playerSkill.Name, out var skill)) continue;
+                if (playerSkill.WeaponSetBinding == skill.WeaponSet && playerSkill.CanBeUsed) skill.SnapShot(playerSkill, playerLife);
             }
 
             if (monitor) {
-                foreach (var skill in _byId.Values) {
+                foreach (var skill in _skills.Values) {
                     DBug.Monitor($"Skill: {skill.Name}", ".CanUse():", skill.CanUse());
                     DBug.Monitor($"Skill: {skill.Name}", ".LastCastMS:", skill.LastSendMS);
                     DBug.Monitor($"Skill: {skill.Name}", ".CastTimeMS):", skill.CastTimeMS);
@@ -723,7 +734,7 @@ public class BowsRoTA_Rotation : RotationBase {
         return false;
     }
 
-    private static readonly Skill RotationStop = new("Rotation Stop", "RotationStop");
+    private static readonly Skill RotationStop = new("Rotation Stop", "RotationStop", Keys.None, 0);
 
     //~~~~~| ROTATION |~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     private int keyholdLockout = 100;
@@ -738,9 +749,9 @@ public class BowsRoTA_Rotation : RotationBase {
         // SNIPE CHECKING
         if (IsSkillHeld(Skills.Snipe) && player_actor.Animation == AnimationE.SnipeChannel) {
             // SNIPE Release
-            if (player_actor.AnimationController.CurrentAnimationStage > 20) return new RotationAction(Skills.Snipe, "Release Snipe", Skills.GetKey(Skills.Snipe), ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (player_actor.AnimationController.CurrentAnimationStage > 20) return new RotationAction(Skills.Snipe, "Release Snipe", ActionBehavior.KeyRelease, keyReleaseLockout);
             // Snipe Hold
-            return new RotationAction(Skills.Snipe, "Holding Snipe", Skills.GetKey(Skills.Snipe), ActionBehavior.KeyHold, keyReleaseLockout);
+            return new RotationAction(Skills.Snipe, "Holding Snipe", ActionBehavior.KeyHold, keyReleaseLockout);
         }
         // RUNNING
         bool profile_1 = Input.IsKeyDown(Settings.Profile1_Key);
@@ -750,7 +761,7 @@ public class BowsRoTA_Rotation : RotationBase {
         if (activeProfile == -1) {
             // If we were holding a key, release it!
             if (HeldKey != Keys.None) {
-                return new RotationAction(RotationStop, "no profile active", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
+                return new RotationAction(RotationStop, "no profile active", ActionBehavior.KeyRelease, keyReleaseLockout);
             }
             return null;
         }
@@ -773,14 +784,14 @@ public class BowsRoTA_Rotation : RotationBase {
         if (Settings.SnipeTest) {
             // BARRAGE 
             if (!PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanUse() && Skills.Barrage.CanUse()) {
-                return new RotationAction(Skills.Barrage, "SnipeTest: !buff_barrage", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
+                return new RotationAction(Skills.Barrage, "SnipeTest: !buff_barrage", Skills.Barrage.CastTimeMS);
             }
             // SNIPE
             if (PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanUse()) {
-                return new RotationAction(Skills.Snipe, $"SnipeTest: buff_barrage, cast time: {Skills.Snipe.CastTimeMS}", Skills.GetKey(Skills.Snipe), ActionBehavior.KeyHold, keyholdLockout);
+                return new RotationAction(Skills.Snipe, $"SnipeTest: buff_barrage, cast time: {Skills.Snipe.CastTimeMS}",  ActionBehavior.KeyHold, keyholdLockout);
             }
             if (!Skills.Barrage.CanUse() && Skills.Snipe.CanUse()) {
-                return new RotationAction(Skills.Snipe, $"SnipeTest: cast time: {Skills.Snipe.CastTimeMS}", Skills.GetKey(Skills.Snipe), ActionBehavior.KeyHold, keyholdLockout);
+                return new RotationAction(Skills.Snipe, $"SnipeTest: cast time: {Skills.Snipe.CastTimeMS}", ActionBehavior.KeyHold, keyholdLockout);
             }
             return null;
         }
@@ -790,95 +801,98 @@ public class BowsRoTA_Rotation : RotationBase {
 
         // LIGHTNING ARROW - RELEASE
         if (IsSkillHeld(Skills.LightningArrow)) {
-            if (!HasTargetInCursorRange(profileSettings.LigntningArrow_CheckForTarget)) return new RotationAction(Skills.LightningArrow, "no target", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
-            if (!Skills.LightningArrow.CanUse()) return new RotationAction(Skills.LightningArrow, "no mana", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (!HasTargetInCursorRange(profileSettings.LigntningArrow_CheckForTarget)) return new RotationAction(Skills.LightningArrow, "no target", ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (!Skills.LightningArrow.CanUse()) return new RotationAction(Skills.LightningArrow, "no mana",  ActionBehavior.KeyRelease, keyReleaseLockout);
         }
         // ICE SHOT - RELEASE
         if (IsSkillHeld(Skills.IceShot)) {
-            if (!HasTargetInCursorRange(profileSettings.IceShot_CheckForTarget)) return new RotationAction(Skills.IceShot, "no target", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
-            if (!Skills.IceShot.CanUse()) return new RotationAction(Skills.IceShot, "no mana", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (!HasTargetInCursorRange(profileSettings.IceShot_CheckForTarget)) return new RotationAction(Skills.IceShot, "no target", ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (!Skills.IceShot.CanUse()) return new RotationAction(Skills.IceShot, "no mana",  ActionBehavior.KeyRelease, keyReleaseLockout);
         }
         // BOW SHOT - RELEASE
         if (IsSkillHeld(Skills.BowShot)) {
-            if (!HasTargetInCursorRange(profileSettings.BowShot_CheckForTarget)) return new RotationAction(Skills.BowShot, "no target", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
-            if (!Skills.BowShot.CanUse()) return new RotationAction(Skills.BowShot, "cant use", Keys.None, ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (!HasTargetInCursorRange(profileSettings.BowShot_CheckForTarget)) return new RotationAction(Skills.BowShot, "no target",  ActionBehavior.KeyRelease, keyReleaseLockout);
+            if (!Skills.BowShot.CanUse()) return new RotationAction(Skills.BowShot, "cant use",  ActionBehavior.KeyRelease, keyReleaseLockout);
         }
 
         // BARRAGE+SNIPE
         if ( Targets.IsTargetValid(profileSettings.BarrageSnipe) ) {
             if (TargetDebuffs.Frozen.IsActive && !PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanUse() && Skills.Barrage.CanUse()) {
-                return new RotationAction(Skills.Barrage, "Debuff_Frozen && !Buff_Barrage", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
+                return new RotationAction(Skills.Barrage, "Debuff_Frozen && !Buff_Barrage", Skills.Barrage.CastTimeMS);
             }
             // SNIPE 
             if (TargetDebuffs.Frozen.IsActive && PlayerBuffs.Barrage.IsActive && Skills.Snipe.CanUse()) {
-                return new RotationAction(Skills.Snipe, "Debuff_Frozen && Buff_Barrage", Skills.GetKey(Skills.Snipe), ActionBehavior.KeyHold, keyholdLockout);
+                return new RotationAction(Skills.Snipe, "Debuff_Frozen && Buff_Barrage", ActionBehavior.KeyHold, keyholdLockout);
             }
         }
         // BOW SHOT - CULL
         if (Targets.IsTargetValid(profileSettings.BowShotCull) && Targets.TargetIsCullable && Skills.BowShot.CanUse()) {
-            return new RotationAction(Skills.BowShot, "Culling", Skills.GetKey(Skills.BowShot), ActionBehavior.KeyHold, keyholdLockout);
+            return new RotationAction(Skills.BowShot, "Culling", ActionBehavior.KeyHold, keyholdLockout);
         }
+        // DETONAT LIVING - CULL
+        if (Targets.IsTargetValid(profileSettings.DetonateLiving) && Targets.TargetIsCullable && Skills.DetonateLiving.CanUse()) {
+            return new RotationAction(Skills.DetonateLiving, "Culling", Skills.DetonateLiving.CastTimeMS);
+        }
+
         // FROST BOMB
         if (Targets.IsTargetValid(profileSettings.FrostBomb) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.ElementalExposure.IsActive && Skills.FrostBomb.CanUse()) {
-            return new RotationAction(Skills.FrostBomb, "!Debuff_ElementalExposure", Skills.GetKey(Skills.FrostBomb), Skills.FrostBomb.CastTimeMS);
+            return new RotationAction(Skills.FrostBomb, "!Debuff_ElementalExposure", Skills.FrostBomb.CastTimeMS);
         }
         // ICE TIPPED ARROWS
         if (Targets.IsNearbyCursorAllowed(profileSettings.IceTipped) && !PlayerBuffs.IceTip.IsActive && Skills.IceTipArrow.CanUse()) {
-            return new RotationAction(Skills.IceTipArrow, "!Buff_IceTip", Skills.GetKey(Skills.IceTipArrow), Skills.IceTipArrow.CastTimeMS);
+            return new RotationAction(Skills.IceTipArrow, "!Buff_IceTip", Skills.IceTipArrow.CastTimeMS);
         }
         // FREEZING MARK MONSTER DEBUFF
-        if (Targets.IsTargetValid(profileSettings.FreezingMark) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && Skills.FreezingMark.CanUse()) {
-            return new RotationAction(Skills.FreezingMark, "!Debuff_FreezingMark", Skills.GetKey(Skills.FreezingMark), Skills.FreezingMark.CastTimeMS);
+        if (Targets.IsTargetValid(profileSettings.FreezingMark) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && Skills.FreezingMark.LastSendMS > 1000 && Skills.FreezingMark.CanUse()) {
+            return new RotationAction(Skills.FreezingMark, "!Debuff_FreezingMark", Skills.FreezingMark.CastTimeMS);
         }
         // FREEZING MARK PLAYER BUFF
-        if (Targets.IsTargetValid(profileSettings.FreezingMarkBuff) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && !PlayerBuffs.FreezingMark.IsActive && Skills.FreezingMark.CanUse()) {
-            return new RotationAction(Skills.FreezingMark, "!Buff_FreezingMark", Skills.GetKey(Skills.FreezingMark), Skills.FreezingMark.CastTimeMS);
+        if (Targets.IsTargetValid(profileSettings.FreezingMarkBuff) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.FreezingMark.IsActive && !PlayerBuffs.FreezingMark.IsActive && Skills.FreezingMark.LastSendMS > 2000 && Skills.FreezingMark.CanUse()) {
+            return new RotationAction(Skills.FreezingMark, "!Buff_FreezingMark", Skills.FreezingMark.CastTimeMS);
         }
         // TORNADO SHOT
         if (Targets.IsNearbyCursorAllowed(profileSettings.TornadoShot) && !PlayerBuffs.Barrage.IsActive && CanCastTornado() ) {
-            return new RotationAction(Skills.TornadoShot, "!ActiveTornado", Skills.GetKey(Skills.TornadoShot), Skills.TornadoShot.CastTimeMS);
+            return new RotationAction(Skills.TornadoShot, "!ActiveTornado", Skills.TornadoShot.CastTimeMS);
         }
         // FREEZING SALVO
         if (Targets.IsTargetValid(profileSettings.FreezingSalvo) && !PlayerBuffs.Barrage.IsActive && !TargetDebuffs.Frozen.IsActive && Skills.FreezingSalvo.CanUse() && PlayerBuffs.FreezingSalvo.Charges > 8) {
-            return new RotationAction(Skills.FreezingSalvo, "!Debuff_Frozen", Skills.GetKey(Skills.FreezingSalvo), Skills.FreezingSalvo.CastTimeMS);
+            return new RotationAction(Skills.FreezingSalvo, "!Debuff_Frozen", Skills.FreezingSalvo.CastTimeMS);
         }
         // LIGHTNING RODS
         if (Targets.IsNearbyCursorAllowed(profileSettings.LightningRod) && Skills.LightningRod.CanUse()) {
             // BARRAGE
             if (!PlayerBuffs.Barrage.IsActive && Skills.Barrage.CanUse()) {
-                return new RotationAction(Skills.Barrage, "!Buff_Barrage", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
+                return new RotationAction(Skills.Barrage, "!Buff_Barrage", Skills.Barrage.CastTimeMS);
             }
             // BARRAGED LIGHTNING ROD
             if (PlayerBuffs.Barrage.IsActive && ActiveRodCount < profileSettings.BarragedRodRequiredCount) {
-                return new RotationAction(Skills.LightningRod, "Deploy Barrage Rods", Skills.GetKey(Skills.LightningRod), Skills.LightningRod.CastTimeMS);
+                return new RotationAction(Skills.LightningRod, "Deploy Barrage Rods", Skills.LightningRod.CastTimeMS);
             }
             // LIGHTNING ROD
             if (ActiveRodCount < profileSettings.RodRequiredCount) {
-                return new RotationAction(Skills.LightningRod, "Deploy Normal Rods", Skills.GetKey(Skills.LightningRod), Skills.LightningRod.CastTimeMS);
+                return new RotationAction(Skills.LightningRod, "Deploy Normal Rods", Skills.LightningRod.CastTimeMS);
             }
         }
         // BARRAGE + ICE TIPPED + ICE SHOT
         if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceTipped) && !PlayerBuffs.Barrage.IsActive && PlayerBuffs.IceTip.IsActive && Skills.IceShot.CanUse() && Skills.Barrage.CanUse()) {
-            return new RotationAction(Skills.Barrage, "!Buff_Barrage && Buff_IceTip", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
+            return new RotationAction(Skills.Barrage, "!Buff_Barrage && Buff_IceTip", Skills.Barrage.CastTimeMS);
         }
         // BARRAGE + ICE SHOT
         if (Targets.IsNearbyCursorAllowed(profileSettings.BarrageIceShot) && !PlayerBuffs.Barrage.IsActive && Skills.IceShot.CanUse() && Skills.Barrage.CanUse()) {
-            return new RotationAction(Skills.Barrage, "!Buff_Barrage", Skills.GetKey(Skills.Barrage), Skills.Barrage.CastTimeMS);
+            return new RotationAction(Skills.Barrage, "!Buff_Barrage", Skills.Barrage.CastTimeMS);
         }
         // LIGHTNING ARROW
         if (HasTargetInCursorRange(profileSettings.LigntningArrow_CheckForTarget) && Skills.LightningArrow.CanUse()) {
-            return new RotationAction(Skills.LightningArrow, "", Skills.GetKey(Skills.LightningArrow), ActionBehavior.KeyHold, keyholdLockout);
+            return new RotationAction(Skills.LightningArrow, "", ActionBehavior.KeyHold, keyholdLockout);
         }
         // ICE SHOT
         if (HasTargetInCursorRange(profileSettings.IceShot_CheckForTarget) && Skills.IceShot.CanUse()) {
-            return new RotationAction(Skills.IceShot, "", Skills.GetKey(Skills.IceShot), ActionBehavior.KeyHold, keyholdLockout);
+            return new RotationAction(Skills.IceShot, "", ActionBehavior.KeyHold, keyholdLockout);
         }
         // BOW SHOT
         if (HasTargetInCursorRange(profileSettings.BowShot_CheckForTarget) && Skills.BowShot.CanUse()) {
-            return new RotationAction(Skills.BowShot, "", Skills.GetKey(Skills.BowShot), ActionBehavior.KeyHold, keyholdLockout);
+            return new RotationAction(Skills.BowShot, "", ActionBehavior.KeyHold, keyholdLockout);
         }
-
-
 
         return null;
     }

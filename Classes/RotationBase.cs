@@ -29,6 +29,7 @@ public abstract class RotationBase {
     protected RotationSkillBase HeldSkill => Plugin.Engine.HeldSkill;
     protected Keys HeldKey => Plugin.Engine.HeldKey;
 
+    public virtual void Tick() { }
     public abstract void Initialize();
     public abstract void DrawSettings();
     public abstract void Render();

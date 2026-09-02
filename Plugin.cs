@@ -102,6 +102,7 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     //--| Tick |-------------------------------------------------------------------------------------------------------
     public override void Tick() {
         Engine.Tick();
+        if (LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) activeRotation.Tick();
     }
     //--| Render |-----------------------------------------------------------------------------------------------------
     public override void Render() {

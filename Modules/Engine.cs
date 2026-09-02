@@ -19,18 +19,29 @@ using SVector2 = System.Numerics.Vector2;
 
 namespace SkillFlow;
 
+public enum ActionBehavior {
+    KeyPress,     // Normal KeyDown + KeyUp instant combo
+    AimedKeyPress, // Atuo Aimed Normal KeyDown + KeyUp instant combo
+    KeyHold,      // KeyDown only (holds it across frames)
+    KeyRelease    // KeyUp only (stops channeling)
+}
+
 public class RotationAction {
     public RotationSkillBase Skill { get; set; }
     public string Name { get; set; } = "";
     public string Reason { get; set; } = "";
     public Keys Key { get; set; }
+    public SVector2? AimPos { get; set; }
+
     public ActionBehavior Behavior { get; set; } = ActionBehavior.KeyPress;
     public string BehaviorToString => Behavior switch {
         ActionBehavior.KeyPress => "Press Key",
+        ActionBehavior.AimedKeyPress => "Aim & Press Key",
         ActionBehavior.KeyHold => "Hold Key",
         ActionBehavior.KeyRelease => "Release Key",
         _ => Behavior.ToString()
     };
+   
     /// <summary>
     /// The duration (in milliseconds) to stall the engine loop after firing.
     /// </summary>
@@ -41,14 +52,30 @@ public class RotationAction {
     /// </summary>
     /// <param name="skill">The skill used for the action.</param>
     /// <param name="reason">The reason for the action.</param>
-    /// <param name="key">The keyboard key to press.</param>
     /// <param name="lockout">The duration (in milliseconds) to stall the engine loop after firing.</param>
-    public RotationAction(RotationSkillBase skill, String reason, Keys key, int lockout = 100) {
+    public RotationAction(RotationSkillBase skill, String reason, int lockout = 100) {
         Skill = skill;
         Name = skill.Name;
         Reason = reason;
-        Key = key;
+        Key = skill.Key;
         Behavior = ActionBehavior.KeyPress;
+        LockoutDuration = lockout;
+    }
+
+    /// <summary>
+    /// Triggers a quick key press and release event (for instant cast skills).
+    /// </summary>
+    /// <param name="skill">The skill used for the action.</param>
+    /// <param name="reason">The reason for the action.</param>
+    /// <param name="autoAimPos"">The screen position to aim at before pressing the key.</param>
+    /// <param name="lockout">The duration (in milliseconds) to stall the engine loop after firing.</param>
+    public RotationAction(RotationSkillBase skill, String reason, SVector2 autoAimPos, int lockout = 100) {
+        Skill = skill;
+        Name = skill.Name;
+        Reason = reason;
+        Key = skill.Key;
+        AimPos = autoAimPos;
+        Behavior = ActionBehavior.AimedKeyPress;
         LockoutDuration = lockout;
     }
 
@@ -57,23 +84,17 @@ public class RotationAction {
     /// </summary>
     /// <param name="skill">The skill used for the action.</param>
     /// <param name="reason">The reason for the action.</param>
-    /// <param name="key">The keyboard key that triggers the rotation action.</param>
     /// <param name="Behavior">The action behavior to apply when the key is used. </param>
     /// <param name="lockout">The duration (in milliseconds) to stall the engine loop after firing.</param>
-    public RotationAction(RotationSkillBase skill, String reason, Keys key, ActionBehavior behavior, int lockout = 0) {
+    public RotationAction(RotationSkillBase skill, String reason, ActionBehavior behavior, int lockout = 0) {
         Skill = skill;
         Name = skill.Name;
         Reason = reason;
-        Key = key;
+        Key = skill.Key;
         Behavior = behavior;
         LockoutDuration = lockout;
     }
 
-}
-public enum ActionBehavior {
-    KeyPress,     // Normal KeyDown + KeyUp instant combo
-    KeyHold,      // KeyDown only (holds it across frames)
-    KeyRelease    // KeyUp only (stops channeling)
 }
 
 public sealed class Engine : PluginModule {
@@ -84,6 +105,7 @@ public sealed class Engine : PluginModule {
     private RotationAction _latestActionData = null;
     private Keys _currentlyHeldKey = Keys.None;
     private RotationSkillBase _currentlyHeldSkill;
+    private SVector2 _savedCursorPos;
 
     public Keys HeldKey => _currentlyHeldKey;
     public RotationSkillBase HeldSkill => _currentlyHeldSkill;
@@ -128,7 +150,12 @@ public sealed class Engine : PluginModule {
             _latestActionData = activeRotation.GetNextAction();
             if (_latestActionData != null && _latestActionData.Behavior != ActionBehavior.KeyRelease && _latestActionData.Key != Keys.None) {
                 ExecuteInputBehavior(_latestActionData);
-                _inputLockoutTimer = _latestActionData.LockoutDuration;
+
+                int lockout = _latestActionData.LockoutDuration;
+                if (_latestActionData.Behavior == ActionBehavior.AimedKeyPress && _latestActionData.AimPos.HasValue) {
+                    lockout += Settings.RotationAimLockout;
+                }
+                _inputLockoutTimer = lockout;
             }
         }
     }
@@ -155,13 +182,41 @@ public sealed class Engine : PluginModule {
             }
             return;
         }
+
+        if (action.Behavior == ActionBehavior.AimedKeyPress) {
+            LogAction(action);
+            var restoreAim = false;
+
+            using var x = Input.InputManager.BlockUserMouseInput();
+
+            if (action.AimPos.HasValue) {
+                var pos = DXT.Mouse.GetCursorPosition();
+                _savedCursorPos = new SVector2(pos.X, pos.Y);
+                Input.SetCursorPos(action.AimPos.Value);
+                restoreAim = true;
+                Thread.Sleep(Settings.RotationAimLockout);
+            }
+
+            if (action.Skill != null) action.Skill.Send();
+
+            Input.KeyDown(action.Key);
+            Input.KeyUp(action.Key);
+
+            if (restoreAim) {
+
+                Input.SetCursorPos(_savedCursorPos);
+            }
+
+            return;
+        }
+
         if (action.Behavior == ActionBehavior.KeyPress) {
             LogAction(action);
             if (action.Skill != null) action.Skill.Send();
 
             Input.KeyDown(action.Key);
             Input.KeyUp(action.Key);
-            //Input.KeyPressRelease(action.Key);
+            return;
         }
 
     }

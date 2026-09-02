@@ -28,6 +28,8 @@ public static partial class DXTC {
         public static readonly SColor ControlText = Text;
 
         public static readonly SColor TextYellow = DXTC.Palettes.Material.Yellow.Yellow500.Color;
+        public static readonly SColor TextRed = DXTC.Palettes.Material.Red.Red500.Color;
+
 
 
         public static readonly SColor ControlInnerGlow = Color.FromRGBA(255, 255, 255, 12);

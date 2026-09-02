@@ -20,6 +20,9 @@ public static partial class DXT {
             public SColor Color { get; set; } = DXTC.Colors.Panel;
             public SColor InnerGlowColor { get; set; } = DXTC.Colors.PanelInnerGlow;
 
+            public bool ScrollX { get; set; } = false;
+            public bool ScrollY { get; set; } = false;
+
             public bool Debug { get; set; } = false;
         }
 
@@ -32,6 +35,14 @@ public static partial class DXT {
 
             var avail = ImGui.GetContentRegionAvail();
             var flags = ImGuiChildFlags.None;
+
+            if (options.ScrollX && !options.Width.HasValue) {
+                throw new ArgumentException("ScrollX requires Width to be set.");
+            }
+
+            if (options.ScrollY && !options.Height.HasValue) {
+                throw new ArgumentException("ScrollY requires Height to be set.");
+            }
 
             // get panel size
             SVector2 panelSize = new(0, 0);
@@ -55,9 +66,15 @@ public static partial class DXT {
             }
             else flags |= ImGuiChildFlags.AutoResizeY; // auto-size
 
+            var windowFlags = ImGuiWindowFlags.None;
+            if (!options.ScrollX && !options.ScrollY) {
+                windowFlags |= ImGuiWindowFlags.NoScrollbar;
+                windowFlags |= ImGuiWindowFlags.NoScrollWithMouse;
+            }
+
             // draw child
             ImGui.PushStyleColor(ImGuiCol.ChildBg, 0);
-            ImGui.BeginChild(uniqueID, panelSize, flags, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+            ImGui.BeginChild(uniqueID, panelSize, flags, windowFlags);
 
             // Draw custom background
             var childPos = ImGui.GetWindowPos();

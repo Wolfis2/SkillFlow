@@ -7,6 +7,7 @@ using ImGuiNET;
 using Newtonsoft.Json.Linq;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using static System.Runtime.InteropServices.JavaScript.JSType;
 using SDColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
 
@@ -172,6 +173,9 @@ public sealed class UserInterface : PluginModule {
             ImGui.TextColored(SDColor.Red.ToVector4(), "Restart Required");
         }
         ImGui.Checkbox("Enable Rotation in hideout", ref Settings.RunInHideout);
+
+        DXT.Slider.Draw("RotationAimLockout", ref Settings.RotationAimLockout, new DXT.Slider.Options { Min = 0, Max = 50, Step = 5, Width = 100 }); ImGui.SameLine(); ImGui.Text("Rotation Aim Lockout MS");
+
 
         var loadedRotations = Plugin.LoadedRotations;
 

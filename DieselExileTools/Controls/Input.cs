@@ -30,8 +30,20 @@ public static partial class DXT
             if (string.IsNullOrEmpty(uniqueID)) throw new ArgumentException("uniqueID cannot be null or empty", nameof(uniqueID));
             options ??= new Options();
 
+            int width = options.Width switch {
+                null => (int)ImGui.GetContentRegionAvail().X,
+                <= 0 => (int)ImGui.GetContentRegionAvail().X + options.Width.Value,
+                var w => w.Value
+            };
+            int height = options.Height switch {
+                null => (int)ImGui.GetFrameHeight(),
+                <= 0 => (int)ImGui.GetFrameHeight() + options.Height.Value,
+                var h => h.Value
+            };
+
+
             // get position and size
-            Rect controlRect = new(ImGui.GetCursorScreenPos(), options.Width ?? ImGui.GetContentRegionAvail().X, options.Height ?? ImGui.GetFrameHeight());
+            Rect controlRect = new(ImGui.GetCursorScreenPos(), width , height);
             Rect inputRect = new(controlRect.Left + 3, controlRect.Top, controlRect.Right, controlRect.Bottom);
             Rect glowRect = controlRect.Shrink(1);
             // draw

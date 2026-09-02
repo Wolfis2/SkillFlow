@@ -26,6 +26,8 @@ public sealed class Settings : ISettings {
     public bool DrawSettingsOpen = true;
     public bool RotationUpdaterOpen = true;
 
+    public int RotationAimLockout = 35;
+
 
     public string SelectedRotationName { get; set; } = "";
     public List<RotationRepo> InstalledRotations { get; set; } = new List<RotationRepo>();
