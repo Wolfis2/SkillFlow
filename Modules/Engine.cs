@@ -246,6 +246,7 @@ public sealed class Engine : PluginModule {
         if (action.Behavior == ActionBehavior.KeyPress) logMsg = $"[{action.Name}]: {action.Reason}";
         if (action.Behavior == ActionBehavior.KeyHold) logMsg = $"[{action.Name}]: {action.Reason}";
         if (action.Behavior == ActionBehavior.KeyRelease) logMsg = $"[{action.Name}]: {action.Reason}";
+        if (action.Behavior == ActionBehavior.AimedKeyPress) logMsg = $"[{action.Name}]: {action.Reason}";
         Log(logMsg);
 
         _combatLog.Enqueue((Environment.TickCount, action));

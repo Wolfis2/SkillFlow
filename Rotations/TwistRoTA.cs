@@ -1233,8 +1233,8 @@ public class TwistRoTA_Rotation : RotationBase {
         if (slashStacks < profileSettings.SlashStacks && PlayerSkills.WhirlingSlash.CanUse()) {
             return new RotationAction(PlayerSkills.WhirlingSlash, $"< {profileSettings.SlashStacks} Stacks", PlayerSkills.WhirlingSlash.CastTimeMS);
         }
-        // BARRAGE + ICE TIPPED 
-        if (Enemies.IsNearby(profileSettings.Barrage) && !PlayerBuffs.Barrage.IsActive && PlayerBuffs.IceTip.IsActive && PlayerSkills.Twister.CanUse() && PlayerSkills.Barrage.CanUse()) {
+        // BARRAGE
+        if (Enemies.IsNearby(profileSettings.Barrage) && !PlayerBuffs.Barrage.IsActive && PlayerSkills.Twister.CanUse() && PlayerSkills.Barrage.CanUse()) {
             return new RotationAction(PlayerSkills.Barrage, "!Buff_Barrage && Buff_IceTip", PlayerSkills.Barrage.CastTimeMS);
         }
         // TWISTER
