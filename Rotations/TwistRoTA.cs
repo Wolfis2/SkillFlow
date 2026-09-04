@@ -274,6 +274,8 @@ public class TwistRoTA_Rotation : RotationBase {
 
             ImGui.Separator();
             ImGui.TextColored(_labelColor.ToVector4(), "These binds must match your PoE2 skill bar binds. Yellow skills are on the skillbar.");
+            ImGui.TextColored(_labelColor.ToVector4(), "**Make sure your skills are set to the correct weapon set in game or they will not work!");
+
             PlayerSkills.Snapshot(false);
             foreach (var skillSetting in Settings.Skills) {
                 var skill = PlayerSkills.GetSkill(skillSetting.ID);
@@ -1188,6 +1190,12 @@ public class TwistRoTA_Rotation : RotationBase {
         var profileSettings = Settings.Profiles[activeProfile];
         SVector2 EnemyPosition;
 
+
+        // WHIRLING SLASH - RELEASE
+        //if (IsSkillHeld(PlayerSkills.WhirlingSlash)) {
+        //    if (slashStacks >= 3) return new RotationAction(PlayerSkills.WhirlingSlash, "3 Stacks", ActionBehavior.KeyRelease, keyReleaseLockout);
+        //}
+
         // PARRY - RELEASE
         if (IsSkillHeld(PlayerSkills.Parry)) {
             if (!parry_down) 
@@ -1212,7 +1220,7 @@ public class TwistRoTA_Rotation : RotationBase {
             return new RotationAction(PlayerSkills.CullTheWeak, "Cull", EnemyPosition, PlayerSkills.CullTheWeak.CastTimeMS);
         }
         // FROST BOMB
-        if (!PlayerBuffs.Barrage.IsActive && PlayerSkills.FrostBomb.CanUse() && Target.FrostBomb.TryGetClosestByRarity(profileSettings.FrostBomb, out EnemyPosition) ) {
+        if (PlayerSkills.FrostBomb.CanUse() && Target.FrostBomb.TryGetClosestByRarity(profileSettings.FrostBomb, out EnemyPosition) ) {
             return new RotationAction(PlayerSkills.FrostBomb, "!Debuff_ElementalExposure", EnemyPosition, PlayerSkills.FrostBomb.CastTimeMS);
         }
         // FREEZING MARK MONSTER DEBUFF  (profileSettings.FreezingMark)
@@ -1222,7 +1230,7 @@ public class TwistRoTA_Rotation : RotationBase {
         }
         // FREEZING MARK PLAYER BUFF
         if (!Enemies.FreezingMark.IsActive && !PlayerBuffs.FreezingMark.IsActive && PlayerSkills.FreezingMark.CanUse() && PlayerSkills.FreezingMark.LastSendMS > 1000) {
-            if (Target.Any.TryGetClosestByRarity(profileSettings.FreezingMark, out EnemyPosition))
+            if (Target.Any.TryGetClosestByRarity(profileSettings.FreezingMarkBuff, out EnemyPosition))
                 return new RotationAction(PlayerSkills.FreezingMark, "!Buff_FreezingMark", EnemyPosition, PlayerSkills.FreezingMark.CastTimeMS);
         }
         // ICE TIPPED ARROWS
@@ -1233,6 +1241,12 @@ public class TwistRoTA_Rotation : RotationBase {
         if (slashStacks < profileSettings.SlashStacks && PlayerSkills.WhirlingSlash.CanUse()) {
             return new RotationAction(PlayerSkills.WhirlingSlash, $"< {profileSettings.SlashStacks} Stacks", PlayerSkills.WhirlingSlash.CastTimeMS);
         }
+        //if (slashStacks < profileSettings.SlashStacks && PlayerSkills.WhirlingSlash.CanUse()) {
+        //    return new RotationAction(PlayerSkills.WhirlingSlash, $"< {profileSettings.SlashStacks} Stacks", ActionBehavior.KeyHold, keyholdLockout);
+        //}
+
+
+
         // BARRAGE
         if (Enemies.IsNearby(profileSettings.Barrage) && !PlayerBuffs.Barrage.IsActive && PlayerSkills.Twister.CanUse() && PlayerSkills.Barrage.CanUse()) {
             return new RotationAction(PlayerSkills.Barrage, "!Buff_Barrage && Buff_IceTip", PlayerSkills.Barrage.CastTimeMS);
@@ -1256,11 +1270,14 @@ public class TwistRoTA_Rotation : RotationBase {
         if (slashStacks < 3 && PlayerSkills.WhirlingSlash.CanUse()) {
             return new RotationAction(PlayerSkills.WhirlingSlash, $"< 3 Stacks, idle...", PlayerSkills.WhirlingSlash.CastTimeMS);
         }
+        //if (slashStacks < 3 && PlayerSkills.WhirlingSlash.CanUse()) {
+        //    return new RotationAction(PlayerSkills.WhirlingSlash, $"< 3 Stacks, idle...", ActionBehavior.KeyHold, keyholdLockout);
+        //}
+
         // ICE TIPPED ARROWS
         if (!PlayerBuffs.IceTip.IsActive && PlayerSkills.IceTipArrow.CanUse()) {
             return new RotationAction(PlayerSkills.IceTipArrow, "!Buff_IceTip", PlayerSkills.IceTipArrow.CastTimeMS);
         }
-
 
 
         return null;

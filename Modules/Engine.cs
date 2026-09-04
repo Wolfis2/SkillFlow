@@ -152,6 +152,8 @@ public sealed class Engine : PluginModule {
                 ExecuteInputBehavior(_latestActionData);
 
                 int lockout = _latestActionData.LockoutDuration;
+                if (_latestActionData.Behavior == ActionBehavior.AimedKeyPress || _latestActionData.Behavior == ActionBehavior.KeyPress)
+                    lockout = Math.Max(lockout, 50); // test this 
                 if (_latestActionData.Behavior == ActionBehavior.AimedKeyPress && _latestActionData.AimPos.HasValue) {
                     lockout += Settings.RotationAimLockout;
                 }
