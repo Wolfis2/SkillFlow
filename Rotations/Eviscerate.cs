@@ -43,17 +43,11 @@ public sealed class EviscerateRotation : RotationBase {
         public bool CompensateForLatency = true;
         public int RandomDelayMaxMs = 10;
         public bool ShowDiagnostics = false;
-        public bool UseSandblastIconDetection = false;
-        public bool PauseForSandblastConfirmation = false;
     }
 
     public RotationSettings Settings = new();
     private readonly Dictionary<SkillSetting, Skill> _skills = new();
-    private readonly SandblastIconDetector _iconDetector = new();
     private string _lastDecision = "Waiting for trigger";
-    private string _iconStatus = "Not sampled";
-    private string _iconMetrics = "";
-    private long _iconSampleAt;
     private bool _latencyErrorLogged;
     private int _attacksSinceInfernalCry;
 
@@ -90,10 +84,6 @@ public sealed class EviscerateRotation : RotationBase {
         ImGui.SliderInt("Infernal Cry minimum interval (seconds)", ref Settings.InfernalCryIntervalSeconds, 1, 30);
         ImGui.TextWrapped("Infernal Cry prefers groups of 3 or more, or any nearby rare or unique. Attack count is estimated, not read from the game.");
         ImGui.Checkbox("Show Eviscerate diagnostics", ref Settings.ShowDiagnostics);
-        ImGui.Checkbox("Experimental: detect Sandblast Glory from its icon", ref Settings.UseSandblastIconDetection);
-        ImGui.TextWrapped("Samples the visible Sandblast icon in memory only. Obscured icons or display settings may prevent detection.");
-        ImGui.Checkbox("Pause attacks while confirming Sandblast", ref Settings.PauseForSandblastConfirmation);
-        ImGui.TextWrapped("Continuing attacks may delay Sandblast confirmation until the next safe opportunity.");
         ImGui.SliderInt("Dash minimum distance", ref Settings.DashMinDistance, 10, 100);
         ImGui.SliderInt("Dash minimum interval (seconds)", ref Settings.DashCooldownSeconds, 1, 30);
         ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
@@ -149,18 +139,6 @@ public sealed class EviscerateRotation : RotationBase {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);
 
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct NativePoint { public int X, Y; }
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct NativeRect { public int Left, Top, Right, Bottom; }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
-    private static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
-    private static extern bool GetClientRect(IntPtr window, out NativeRect rect);
-
     public override void Render() {
         if (!Settings.ShowDiagnostics) return;
         var game = GameController;
@@ -176,11 +154,6 @@ public sealed class EviscerateRotation : RotationBase {
             ImGui.TextUnformatted($"Reported latency: {game.IngameState?.ServerData?.Latency.ToString() ?? "unavailable"} ms; compensation: {Settings.CompensateForLatency}");
             ImGui.TextUnformatted($"Estimated attacks since Infernal Cry: {_attacksSinceInfernalCry}");
             ImGui.TextWrapped($"Last decision: {_lastDecision}");
-            if (Settings.UseSandblastIconDetection) {
-                ImGui.TextUnformatted($"Sandblast icon: {_iconStatus}");
-                if (_iconSampleAt != 0)
-                    ImGui.TextUnformatted($"Last icon sample: {Environment.TickCount64 - _iconSampleAt} ms ago; {_iconMetrics}");
-            }
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
             var buffs = player.Buffs
@@ -237,67 +210,8 @@ public sealed class EviscerateRotation : RotationBase {
             .ThenBy(e => Vector2.Distance(e.GridPos, cursor)).FirstOrDefault();
     }
 
-    private void SetIconStatus(string status, bool error = false) {
-        if (error && status != _iconStatus) DBug.Log($"Sandblast icon detection: {status}", false);
-        _iconStatus = status;
-    }
-
-    private bool SampleSandblastIcon(GameController game) {
-        var matches = game.IngameState?.IngameUi?.SkillBar?.Skills
-            .Where(s => s != null && s.IsVisible && s.Skill?.Name == Settings.Sandblast.Id)
-            .Take(2).ToList();
-        if (matches == null || matches.Count != 1) {
-            SetIconStatus("Expected one visible Sandblast icon", true);
-            return false;
-        }
-
-        var icon = matches[0];
-        if (icon.TextureName?.Contains("duelistsandvortex", StringComparison.OrdinalIgnoreCase) != true) {
-            SetIconStatus("Unrecognized Sandblast icon texture", true);
-            return false;
-        }
-        var rect = icon.GetClientRect();
-        if (!float.IsFinite(rect.X) || !float.IsFinite(rect.Y) ||
-            !float.IsFinite(rect.Width) || !float.IsFinite(rect.Height) ||
-            rect.Width < 24 || rect.Height < 24 || rect.Width > 512 || rect.Height > 512) {
-            SetIconStatus("Invalid Sandblast icon size", true);
-            return false;
-        }
-
-        int x = (int)Math.Round(rect.X), y = (int)Math.Round(rect.Y);
-        int width = (int)Math.Round(rect.Width), height = (int)Math.Round(rect.Height);
-        IntPtr window = game.Window.Process.MainWindowHandle;
-        if (window == IntPtr.Zero || !GetClientRect(window, out var client) ||
-            x < 0 || y < 0 || x + width > client.Right || y + height > client.Bottom) {
-            SetIconStatus("Sandblast icon is outside the game window", true);
-            return false;
-        }
-        var position = new NativePoint { X = x, Y = y };
-        if (!ClientToScreen(window, ref position)) {
-            SetIconStatus("Could not locate game window on screen", true);
-            return false;
-        }
-
-        try {
-            using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            using var graphics = System.Drawing.Graphics.FromImage(bitmap);
-            graphics.CopyFromScreen(position.X, position.Y, 0, 0, new System.Drawing.Size(width, height));
-            var measurement = SandblastIconDetector.Measure(width, height, bitmap.GetPixel);
-            _iconSampleAt = Environment.TickCount64;
-            _iconMetrics = $"rect={x},{y},{width},{height}; top={measurement.Top:F2}, bottom={measurement.Bottom:F2}, left={measurement.Left:F2}, dark={measurement.Dark:F2}, glow={measurement.Glow:F2}";
-            SetIconStatus(measurement.IsFull ? "Full-looking icon" : "Not full or icon obscured");
-            return measurement.IsFull;
-        } catch (System.Runtime.InteropServices.ExternalException ex) {
-            SetIconStatus($"Screen read failed: {ex.Message}", true);
-            return false;
-        }
-    }
-
     public override RotationAction GetNextAction() {
-        if ((GetAsyncKeyState((int)Settings.Trigger) & 0x8000) == 0) {
-            _iconDetector.Reset();
-            return null;
-        }
+        if ((GetAsyncKeyState((int)Settings.Trigger) & 0x8000) == 0) return null;
         var game = GameController;
         var ui = game?.IngameState?.IngameUi;
         var player = game?.Player;
@@ -306,14 +220,12 @@ public sealed class EviscerateRotation : RotationBase {
             ui.LargePanels.Any(p => p.IsVisible) || ui.FullscreenPanels.Any(p => p.IsVisible) ||
             player == null || !player.IsValid ||
             !player.TryGetComponent<Actor>(out var actor) || !player.TryGetComponent<Life>(out var life)) {
-            _iconDetector.Reset();
             _lastDecision = "Game not focused, a panel is open, or player data unavailable";
             return null;
         }
 
         int? latency = Settings.CompensateForLatency ? game.IngameState?.ServerData?.Latency : 0;
         if (!latency.HasValue || latency < 0 || latency > 5000) {
-            _iconDetector.Reset();
             _lastDecision = "Reported latency unavailable or invalid; rotation paused";
             if (!_latencyErrorLogged) DBug.Log(_lastDecision, false);
             _latencyErrorLogged = true;
@@ -325,7 +237,6 @@ public sealed class EviscerateRotation : RotationBase {
         var gloryBySkill = player.TryGetHashComponent<GloryComponent>(out var gloryComponent)
             ? gloryComponent.GloryBySkillAddress : null;
         bool sandblastGloryFull = false;
-        bool sandblastGloryKnown = false;
         foreach (var pair in _skills) {
             pair.Value.Reset();
             if (string.IsNullOrWhiteSpace(pair.Key.Id) || pair.Key.Key == Keys.None || pair.Key.Key == Settings.Trigger)
@@ -340,10 +251,8 @@ public sealed class EviscerateRotation : RotationBase {
                     maximumGlory > 0) {
                     var glory = EviscerateDecision.FindGlory(live.Address,
                         gloryBySkill.Values.Select(info => (info.SkillAddress, info.Glory)));
-                    if (glory.HasValue) {
-                        sandblastGloryKnown = true;
+                    if (glory.HasValue)
                         sandblastGloryFull = EviscerateDecision.GloryIsFull(glory.Value, maximumGlory);
-                    }
                 }
             }
         }
@@ -374,16 +283,6 @@ public sealed class EviscerateRotation : RotationBase {
             infernalCry.LastSendMS, _attacksSinceInfernalCry,
             Settings.InfernalCryEstimatedAttacks, Settings.InfernalCryIntervalSeconds);
 
-        bool iconConfirmationPending = false;
-        if (!infernalReady && !sandblastGloryKnown && Settings.UseSandblastIconDetection && sandblast.CanUse() &&
-            sandblast.LastSendMS > 500) {
-            bool sampled = _iconDetector.Poll(Environment.TickCount64, () => SampleSandblastIcon(game));
-            iconConfirmationPending = _iconDetector.Pending || (_iconDetector.Confirmed && !sampled);
-            sandblastGloryFull = _iconDetector.Confirmed && sampled;
-        } else {
-            _iconDetector.Reset();
-        }
-
         var state = new EviscerateState(
             true, true, target != null,
             actor.Action == ActionFlags.UsingAbility, hasFrenzy, hasWarcry,
@@ -393,12 +292,10 @@ public sealed class EviscerateRotation : RotationBase {
             sandblastGloryFull && sandblast.CanUse() && sandblast.LastSendMS > 500,
             engage.CanUse() && engage.LastSendMS > 150,
             eviscerate.CanUse() && eviscerate.LastSendMS > 500,
-            infernalReady, iconConfirmationPending, Settings.PauseForSandblastConfirmation || _iconDetector.Confirmed);
+            infernalReady);
 
         var action = EviscerateDecision.Choose(state);
-        if (action == EviscerateAction.Sandblast) _iconDetector.Reset();
-        _lastDecision = iconConfirmationPending && action == EviscerateAction.None ? "Confirming Sandblast icon" :
-            $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
+        _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         var skill = action switch {
             EviscerateAction.Dash => dash,
             EviscerateAction.Warcry => warcry,

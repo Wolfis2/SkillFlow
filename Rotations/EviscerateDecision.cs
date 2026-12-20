@@ -6,11 +6,11 @@ internal readonly record struct EviscerateState(
     bool Trigger, bool Safe, bool Target, bool SkillInUse,
     bool HasFrenzy, bool HasWarcry,
     bool CanDash, bool CanWarcry, bool CanSandblast, bool CanEngage, bool CanEviscerate,
-    bool CanInfernalCry = false, bool IconConfirmationPending = false, bool PauseForIcon = false);
+    bool CanInfernalCry = false);
 
 internal static class EviscerateDecision {
     public static EviscerateAction Choose(EviscerateState s) {
-        if (!s.Trigger || !s.Safe || s.SkillInUse || (s.IconConfirmationPending && s.PauseForIcon))
+        if (!s.Trigger || !s.Safe || s.SkillInUse)
             return EviscerateAction.None;
         if (s.Target && s.CanInfernalCry) return EviscerateAction.InfernalCry;
         if (s.CanSandblast) return EviscerateAction.Sandblast;

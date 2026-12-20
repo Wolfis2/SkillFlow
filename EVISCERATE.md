@@ -47,23 +47,12 @@ See [Infernal Cry](https://poe2db.tw/us/Infernal_Cry),
 
 Hold the trigger to use Sandblast when its per-skill Glory reaches its reported
 maximum and the skill is ready, even without a target or while a Sand Disk is
-active. Sandblast is skipped if its current or maximum Glory is unavailable
-unless the optional icon fallback is enabled.
+active. Sandblast is skipped if its current or maximum Glory is unavailable.
 Native Glory entries are matched to Sandblast by their reported skill address,
 not the component dictionary key. Ambiguous or invalid readings are ignored.
-These Glory readings still need live verification. The optional **Experimental:
-detect Sandblast Glory from its icon** setting uses the on-screen icon when the
-Glory component has no matching reading. It samples only the icon while the
-trigger is held and the game is foreground; images are held in memory and never
-saved. This fallback is experimental: an obscured icon, display changes, or
-other visual effects can prevent or misidentify detection. Test it carefully
-and disable it if it behaves unexpectedly. Attacks continue while waiting for
-the second icon sample by default; this can delay Sandblast until a later safe
-opportunity. Once confirmed, the rotation waits for a fresh sample before
-casting. Enable **Pause attacks while confirming Sandblast** to wait after the
-first positive sample instead. Near a hostile enemy, the
-rotation approaches with Rending Dash when enabled and sufficiently far away,
-refreshes enabled warcries, and alternates Engage without Frenzy charges with
+Use an ExileCore2 version with the fixed Glory component (2a18 or later).
+Near a hostile enemy, the rotation approaches with Rending Dash when enabled
+and sufficiently far away, refreshes enabled warcries, and alternates Engage without Frenzy charges with
 Eviscerate when charged. It waits while a skill is in use; Engage has a shorter
 retry delay while other skills retain the configurable cast protection.
 By default, the reported latency increases the post-cast protection if it
@@ -76,12 +65,9 @@ is prohibited by GGG policy. The game must be
 foreground with chat and large panels closed. Release the trigger to stop.
 Disable automated Dash to reserve its cooldown for emergencies.
 
-Screen sampling uses the skill icon's reported position and size, rather than a
-fixed screen resolution. Icons smaller than 24 pixels and obscured or unusual
-display configurations may not be recognized. Test in a safe
-area first: confirm the selected IDs, mouse 4 input, Frenzy and Whispers buff
-detection, Sandblast availability (including Glory), and that Eviscerate is
-not interrupted. Increase the extra cast protection if needed. The combat log
+Test in a safe area first: confirm the selected IDs, mouse 4 input, Frenzy and
+Whispers buff detection, Sandblast availability (including Glory), and that
+Eviscerate is not interrupted. Increase the extra cast protection if needed. The combat log
 and debug monitor show the selected actions; stop using the rotation if any
 behaviour is unexpected.
 
