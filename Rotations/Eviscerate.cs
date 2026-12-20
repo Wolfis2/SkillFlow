@@ -1,6 +1,7 @@
 using DieselExileTools.Common;
 using DieselExileTools.ExileCore2;
 using ExileCore2;
+using ExileCore2.PoEMemory;
 using ExileCore2.PoEMemory.Components;
 using ExileCore2.PoEMemory.MemoryObjects;
 using ExileCore2.Shared.Enums;
@@ -163,8 +164,36 @@ public sealed class EviscerateRotation : RotationBase {
                     }
                 }
             }
+            if (ImGui.TreeNode("Sandblast icon elements")) {
+                var icon = game.IngameState?.IngameUi?.SkillBar?.Skills
+                    .FirstOrDefault(s => s?.Skill?.Name == Settings.Sandblast.Id && s.IsVisible);
+                if (icon == null) {
+                    ImGui.TextUnformatted("Visible Sandblast icon not found");
+                } else {
+                    if (ImGui.BeginChild("##sandblast-icon-tree", new Vector2(1100, 400), ImGuiChildFlags.None)) {
+                        int remaining = 40;
+                        DrawIconElement(icon, "icon", 0, ref remaining);
+                        if (remaining == 0) ImGui.TextUnformatted("Additional elements omitted");
+                    }
+                    ImGui.EndChild();
+                }
+                ImGui.TreePop();
+            }
         }
         ImGui.End();
+    }
+
+    private static void DrawIconElement(Element element, string path, int depth, ref int remaining) {
+        if (remaining <= 0) return;
+        remaining--;
+        var rect = element.GetClientRect();
+        ImGui.TextUnformatted($"{path}: visible={element.IsVisibleLocal}, active={element.IsActive}, saturated={element.IsSaturated}, highlight={element.isHighlighted}/{element.HasShinyHighlight}, size={rect.Width:F0}x{rect.Height:F0}");
+        ImGui.TextUnformatted($"  texture={element.TextureName ?? "(none)"}, text={element.Text ?? "(none)"}");
+        if (depth >= 2) return;
+        var children = element.Children;
+        for (int i = 0; i < children.Count && remaining > 0; i++) {
+            if (children[i] != null) DrawIconElement(children[i], $"{path}.{i}", depth + 1, ref remaining);
+        }
     }
 
     private Entity? FindTarget() {
