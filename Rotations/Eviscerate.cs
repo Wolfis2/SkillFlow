@@ -125,9 +125,15 @@ public sealed class EviscerateRotation : RotationBase {
             ImGui.TextUnformatted($"Last decision: {_lastDecision}");
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
-            var buffs = player.Buffs.Select(b => $"{b.Name} ({b.BuffCharges})").ToArray();
-            ImGui.TextUnformatted("Buffs: " + (buffs.Length == 0 ? "(none)" : string.Join(", ", buffs)));
+            var buffs = player.Buffs
+                .Where(b => b.Name.Contains("charge", StringComparison.OrdinalIgnoreCase) ||
+                    b.Name.Contains("whisper", StringComparison.OrdinalIgnoreCase) ||
+                    b.Name.Contains("warcry", StringComparison.OrdinalIgnoreCase) ||
+                    b.Name.Contains("sand_vortex", StringComparison.OrdinalIgnoreCase))
+                .Select(b => $"{b.Name} ({b.BuffCharges})").ToArray();
+            ImGui.TextUnformatted("Relevant buffs: " + (buffs.Length == 0 ? "(none)" : string.Join(", ", buffs)));
             var skills = actor.ActorSkills.ToList();
+            ImGui.TextUnformatted($"Player action: {actor.Action}; current skill: {actor.CurrentAction?.Skill?.Name ?? "none"}");
             ImGui.TextUnformatted("Skills in use: " + string.Join(", ", skills.Where(s => s.IsUsing).Select(s => s.Name)));
             foreach (var setting in new[] { Settings.Engage, Settings.Eviscerate, Settings.Warcry }) {
                 var matching = skills.Where(s => s.Name == setting.Id).ToList();
@@ -192,7 +198,7 @@ public sealed class EviscerateRotation : RotationBase {
 
         var state = new EviscerateState(
             true, true, target != null, target != null && target.Rarity >= MonsterRarity.Rare,
-            actorSkills.Any(s => s.IsUsing), hasFrenzy, hasWarcry, hasSandblast,
+            actor.Action == ActionFlags.UsingAbility, hasFrenzy, hasWarcry, hasSandblast,
             Settings.UseDash && target != null && Vector2.Distance(target.GridPos, player.GridPos) >= Settings.DashMinDistance &&
                 dash.CanUse() && dash.LastSendMS >= Math.Max(1, Settings.DashCooldownSeconds) * 1000L,
             warcry.CanUse() && warcry.LastSendMS > 1500,
