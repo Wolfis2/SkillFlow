@@ -162,6 +162,23 @@ public sealed class UserInterface : PluginModule {
         DBug.Log($"Rotation {repoToRemove.Name} removed.", true);
     }
 
+    public void DrawRotationSelector() {
+        var loadedRotations = Plugin.LoadedRotations;
+        if (loadedRotations.Count == 0) {
+            ImGui.Text("No rotations found.");
+            return;
+        }
+
+        ImGui.SetNextItemWidth(Math.Min(300, ImGui.GetContentRegionAvail().X));
+        if (ImGui.BeginCombo("Select Rotation", Settings.SelectedRotationName ?? "")) {
+            foreach (var name in loadedRotations.Keys) {
+                if (ImGui.Selectable(name, name == Settings.SelectedRotationName))
+                    Settings.SelectedRotationName = name;
+            }
+            ImGui.EndCombo();
+        }
+    }
+
     public void Draw() {
         DXT.Button.Draw("ShowDBug", ref Settings.DXT.DBug.ShowToolbar, new DXT.Button.Options {
             Label = "DBug",
@@ -175,30 +192,6 @@ public sealed class UserInterface : PluginModule {
         ImGui.Checkbox("Enable Rotation in hideout", ref Settings.RunInHideout);
 
         DXT.Slider.Draw("RotationAimLockout", ref Settings.RotationAimLockout, new DXT.Slider.Options { Min = 0, Max = 50, Step = 5, Width = 100 }); ImGui.SameLine(); ImGui.Text("Rotation Aim Lockout MS");
-
-
-        var loadedRotations = Plugin.LoadedRotations;
-
-        if (loadedRotations == null || loadedRotations.Count == 0) {
-            ImGui.Text("No rotations found.");
-        }
-        else {
-            List<string> rotationNames = loadedRotations.Keys.ToList();
-            int currentIndex = rotationNames.IndexOf(Settings.SelectedRotationName);
-            if (currentIndex == -1) currentIndex = 0;
-            var dropdownOptions = new DXT.Select.Options {
-                Items = rotationNames,
-                Width = -10,
-                Height = 0,
-                Tooltip = DXT.Tooltip.BasicOptions("Select the active rotation"),
-            };
-            ImGui.Text("Select Rotation:");
-            ImGui.SameLine();
-            if (DXT.Select.Draw("sf_active_rotation_selector", ref currentIndex, dropdownOptions)) {
-                // This fires ONLY when the user actively selects a new profile index
-                Settings.SelectedRotationName = rotationNames[currentIndex];
-            }
-        }
 
         if (DXT.CollapsingHeader("Rotation Updater", ref Settings.RotationUpdaterOpen)) {
             ImGui.Indent();   

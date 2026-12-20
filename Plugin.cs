@@ -95,9 +95,14 @@ public class Plugin : BaseSettingsPlugin<Settings> {
 
     //--| Draw Settings |-----------------------------------------------------------------------------------------------
     public override void DrawSettings() {
-        UserInterface.Draw();
-        if (LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) activeRotation.DrawSettings();
-
+        ImGui.SetScrollY(0);
+        UserInterface.DrawRotationSelector();
+        ImGui.Separator();
+        if (ImGui.BeginChild("SkillFlowSettings", new Vector2(0, 0), ImGuiChildFlags.None)) {
+            UserInterface.Draw();
+            if (LoadedRotations.TryGetValue(Settings.SelectedRotationName, out var activeRotation)) activeRotation.DrawSettings();
+        }
+        ImGui.EndChild();
     }
     //--| Tick |-------------------------------------------------------------------------------------------------------
     public override void Tick() {
