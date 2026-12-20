@@ -336,11 +336,14 @@ public sealed class EviscerateRotation : RotationBase {
             if (live != null) {
                 pair.Value.SnapShot(live, life);
                 if (pair.Key == Settings.Sandblast && gloryBySkill != null &&
-                    gloryBySkill.TryGetValue(live.Address, out var gloryInfo) &&
                     live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var maximumGlory) &&
-                    maximumGlory > 0 && float.IsFinite(gloryInfo.Glory) && gloryInfo.Glory >= 0) {
-                    sandblastGloryKnown = true;
-                    sandblastGloryFull = EviscerateDecision.GloryIsFull(gloryInfo.Glory, maximumGlory);
+                    maximumGlory > 0) {
+                    var glory = EviscerateDecision.FindGlory(live.Address,
+                        gloryBySkill.Values.Select(info => (info.SkillAddress, info.Glory)));
+                    if (glory.HasValue) {
+                        sandblastGloryKnown = true;
+                        sandblastGloryFull = EviscerateDecision.GloryIsFull(glory.Value, maximumGlory);
+                    }
                 }
             }
         }

@@ -31,6 +31,19 @@ internal static class EviscerateDecision {
     public static bool GloryIsFull(float glory, int maximum) =>
         maximum > 0 && glory >= maximum;
 
+    public static float? FindGlory(long skillAddress, IEnumerable<(long SkillAddress, float Glory)> entries) {
+        if (skillAddress == 0) return null;
+        float? result = null;
+        bool matched = false;
+        foreach (var entry in entries) {
+            if (entry.SkillAddress != skillAddress) continue;
+            if (matched || !float.IsFinite(entry.Glory) || entry.Glory < 0) return null;
+            matched = true;
+            result = entry.Glory;
+        }
+        return result;
+    }
+
     public static bool WhispersTargetAllowed(bool rareOrUnique, bool normalOrMagic, bool allowNormalMagic) =>
         rareOrUnique || (allowNormalMagic && normalOrMagic);
 

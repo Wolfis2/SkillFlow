@@ -49,6 +49,8 @@ Hold the trigger to use Sandblast when its per-skill Glory reaches its reported
 maximum and the skill is ready, even without a target or while a Sand Disk is
 active. Sandblast is skipped if its current or maximum Glory is unavailable
 unless the optional icon fallback is enabled.
+Native Glory entries are matched to Sandblast by their reported skill address,
+not the component dictionary key. Ambiguous or invalid readings are ignored.
 These Glory readings still need live verification. The optional **Experimental:
 detect Sandblast Glory from its icon** setting uses the on-screen icon when the
 Glory component has no matching reading. It samples only the icon while the

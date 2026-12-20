@@ -88,6 +88,19 @@ if (EviscerateDecision.GloryIsFull(99, 100) ||
     EviscerateDecision.GloryIsFull(100, 0) ||
     EviscerateDecision.GloryIsFull(float.NaN, 100))
     throw new Exception("Glory must reach a known, positive maximum.");
+var gloryEntries = new Dictionary<long, (long SkillAddress, float Glory)> {
+    [0x1000] = (0x2000, 100),
+    [0x3000] = (0x4000, 50)
+};
+if (EviscerateDecision.FindGlory(0x2000, gloryEntries.Values) != 100 ||
+    EviscerateDecision.FindGlory(0x1000, gloryEntries.Values) != null ||
+    EviscerateDecision.FindGlory(0, gloryEntries.Values) != null)
+    throw new Exception("Glory must match the entry's skill address, not its dictionary key.");
+gloryEntries[0x5000] = (0x2000, 90);
+if (EviscerateDecision.FindGlory(0x2000, gloryEntries.Values) != null ||
+    EviscerateDecision.FindGlory(0x2000, new[] { (0x2000L, float.NaN) }) != null ||
+    EviscerateDecision.FindGlory(0x2000, new[] { (0x2000L, -1f) }) != null)
+    throw new Exception("Ambiguous or invalid Glory readings must be rejected.");
 CheckIcon("full ring", true, true, true, true);
 CheckIcon("missing top ring", false, true, true, false);
 CheckIcon("missing bottom ring", true, false, true, false);
