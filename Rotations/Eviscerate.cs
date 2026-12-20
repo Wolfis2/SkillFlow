@@ -1,0 +1,180 @@
+using DieselExileTools.Common;
+using DieselExileTools.ExileCore2;
+using ExileCore2;
+using ExileCore2.PoEMemory.Components;
+using ExileCore2.PoEMemory.MemoryObjects;
+using ExileCore2.Shared.Enums;
+using ExileCore2.Shared.Helpers;
+using ImGuiNET;
+using System.Numerics;
+
+namespace SkillFlow;
+
+public sealed class EviscerateRotation : RotationBase {
+    public EviscerateRotation(Plugin plugin) : base(plugin) { }
+    public override string Name => "Eviscerate";
+    public override string Author => "SkillFlow";
+    public override string Description => "Greentusk Engage and Eviscerate rotation for the low-budget build.";
+
+    public sealed class SkillSetting {
+        public string Id = "";
+        public Keys Key = Keys.None;
+    }
+
+    public sealed class RotationSettings {
+        public Keys Trigger = Keys.RButton;
+        public SkillSetting Engage = new() { Id = "EngagePlayer", Key = Keys.NumPad6 };
+        public SkillSetting Eviscerate = new() { Id = "EvisceratePlayer", Key = Keys.XButton1 };
+        public SkillSetting Warcry = new() { Key = Keys.Q };
+        public SkillSetting Sandblast = new() { Key = Keys.F };
+        public SkillSetting Dash = new() { Key = Keys.Y };
+        public bool UseDash = true;
+        public int DashMinDistance = 35;
+        public int DashCooldownSeconds = 5;
+        public int TargetRadius = 20;
+        public int ExtraCastLockoutMs = 300;
+    }
+
+    public RotationSettings Settings = new();
+    private readonly Dictionary<SkillSetting, Skill> _skills = new();
+
+    private sealed class Skill : RotationSkillBase {
+        private readonly SkillSetting _settings;
+        public override Keys Key => _settings.Key;
+        public Skill(string name, SkillSetting settings) : base(name, settings.Id) => _settings = settings;
+    }
+
+    public override void Initialize() {
+        _skills[Settings.Engage] = new Skill("Engage", Settings.Engage);
+        _skills[Settings.Eviscerate] = new Skill("Eviscerate", Settings.Eviscerate);
+        _skills[Settings.Warcry] = new Skill("Whispers", Settings.Warcry);
+        _skills[Settings.Sandblast] = new Skill("Sandblast", Settings.Sandblast);
+        _skills[Settings.Dash] = new Skill("Rending Dash", Settings.Dash);
+    }
+
+    public override void DrawSettings() {
+        ImGui.TextWrapped("Select the live skill IDs and match the in-game keys. Hold the trigger over an enemy.");
+        DrawKey("Trigger", ref Settings.Trigger);
+        DrawSkill("Engage", Settings.Engage);
+        DrawSkill("Eviscerate", Settings.Eviscerate);
+        DrawSkill("Whispers of the Damned", Settings.Warcry);
+        DrawSkill("Sandblast", Settings.Sandblast);
+        DrawSkill("Rending Dash", Settings.Dash);
+        ImGui.Checkbox("Use Rending Dash to approach", ref Settings.UseDash);
+        ImGui.SliderInt("Dash minimum distance", ref Settings.DashMinDistance, 10, 100);
+        ImGui.SliderInt("Dash minimum interval (seconds)", ref Settings.DashCooldownSeconds, 1, 30);
+        ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
+        ImGui.SliderInt("Extra cast protection (ms)", ref Settings.ExtraCastLockoutMs, 100, 1500);
+        var player = GameController?.Player;
+        if (player != null && player.IsValid) {
+            var buffs = player.Buffs;
+            ImGui.Text($"Frenzy: {buffs.Any(b => b.Name == "frenzy_charge")}  Whispers: {buffs.Any(b => b.Name == "warcry_physical_dark_whispers")}  Sandblast: {buffs.Any(b => b.Name == "sand_vortex")}");
+        }
+    }
+
+    private void DrawSkill(string label, SkillSetting setting) {
+        DrawKey(label, ref setting.Key);
+        var actor = GameController?.Player?.GetComponent<Actor>();
+        var ids = actor?.ActorSkills.Where(s => s.IsOnSkillBar)
+            .Select(s => s.Name).Where(s => !string.IsNullOrEmpty(s))
+            .Distinct().OrderBy(s => s).ToArray() ?? Array.Empty<string>();
+        ImGui.SameLine();
+        if (ImGui.BeginCombo($"Skill ID##{label}", string.IsNullOrEmpty(setting.Id) ? "(select)" : setting.Id)) {
+            if (ImGui.Selectable($"(none)##{label}", string.IsNullOrEmpty(setting.Id))) setting.Id = "";
+            foreach (var id in ids) {
+                if (ImGui.Selectable($"{id}##{label}", setting.Id == id)) setting.Id = id;
+            }
+            ImGui.EndCombo();
+        }
+        if (!string.IsNullOrEmpty(setting.Id) && !ids.Contains(setting.Id)) {
+            ImGui.SameLine();
+            ImGui.TextUnformatted("Not on skill bar");
+        }
+    }
+
+    private static void DrawKey(string label, ref Keys key) {
+        ImGui.Button($"{key}##{label}", new Vector2(100, 0));
+        if (ImGui.IsItemHovered()) {
+            ImGui.SetTooltip("Hover and press the desired key or mouse button.");
+            for (int i = 1; i < 255; i++) {
+                if ((GetAsyncKeyState(i) & 0x8000) != 0) {
+                    key = (Keys)i;
+                    break;
+                }
+            }
+        }
+        ImGui.SameLine();
+        ImGui.TextUnformatted(label);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    public override void Render() { }
+
+    public override RotationAction GetNextAction() {
+        if ((GetAsyncKeyState((int)Settings.Trigger) & 0x8000) == 0) return null;
+        var game = GameController;
+        var ui = game?.IngameState?.IngameUi;
+        var player = game?.Player;
+        if (game?.Window?.IsForeground() != true || ui == null ||
+            ui.ChatTitlePanel.IsVisible || ui.OpenLeftPanel.IsVisible || ui.OpenRightPanel.IsVisible ||
+            ui.LargePanels.Any(p => p.IsVisible) || ui.FullscreenPanels.Any(p => p.IsVisible) ||
+            player == null || !player.IsValid ||
+            !player.TryGetComponent<Actor>(out var actor) || !player.TryGetComponent<Life>(out var life))
+            return null;
+
+        var actorSkills = actor.ActorSkills.ToList();
+        foreach (var pair in _skills) {
+            pair.Value.Reset();
+            if (string.IsNullOrWhiteSpace(pair.Key.Id) || pair.Key.Key == Keys.None || pair.Key.Key == Settings.Trigger)
+                continue;
+            var live = actorSkills.FirstOrDefault(s => s.Name == pair.Key.Id && s.IsOnSkillBar &&
+                s.CanBeUsed && s.CanBeUsedWithWeapon && s.Cost <= life.CurMana &&
+                (s.LifeCost <= 0 || s.LifeCost < life.CurHP) && s.EsCost <= life.CurES);
+            if (live != null) pair.Value.SnapShot(live, life);
+        }
+
+        var cursor = game.IngameState.ServerData.WorldMousePosition.WorldToGrid();
+        var target = game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster &&
+                !e.IsDead && !e.IsHidden && e.IsHostile && Vector2.Distance(e.GridPos, cursor) <= Settings.TargetRadius)
+            .OrderByDescending(e => e.TryGetComponent<Targetable>(out var t) && t.isTargeted)
+            .ThenBy(e => Vector2.Distance(e.GridPos, cursor)).FirstOrDefault();
+        var buffs = player.Buffs;
+        bool hasFrenzy = buffs.Any(b => b.Name == "frenzy_charge");
+        bool hasWarcry = buffs.Any(b => b.Name == "warcry_physical_dark_whispers");
+        bool hasSandblast = buffs.Any(b => b.Name == "sand_vortex");
+        var dash = _skills[Settings.Dash];
+        var warcry = _skills[Settings.Warcry];
+        var sandblast = _skills[Settings.Sandblast];
+        var engage = _skills[Settings.Engage];
+        var eviscerate = _skills[Settings.Eviscerate];
+
+        var state = new EviscerateState(
+            true, true, target != null, target != null && target.Rarity >= MonsterRarity.Rare,
+            actorSkills.Any(s => s.IsUsing), hasFrenzy, hasWarcry, hasSandblast,
+            Settings.UseDash && target != null && Vector2.Distance(target.GridPos, player.GridPos) >= Settings.DashMinDistance &&
+                dash.CanUse() && dash.LastSendMS >= Math.Max(1, Settings.DashCooldownSeconds) * 1000L,
+            warcry.CanUse() && warcry.LastSendMS > 1500,
+            sandblast.CanUse() && sandblast.LastSendMS > 1500,
+            engage.CanUse() && engage.LastSendMS > 500,
+            eviscerate.CanUse() && eviscerate.LastSendMS > 500);
+
+        var action = EviscerateDecision.Choose(state);
+        var skill = action switch {
+            EviscerateAction.Dash => dash,
+            EviscerateAction.Warcry => warcry,
+            EviscerateAction.Sandblast => sandblast,
+            EviscerateAction.Engage => engage,
+            EviscerateAction.Eviscerate => eviscerate,
+            _ => null
+        };
+        if (PluginSettings.DXT.DBug.ShowMonitor) {
+            DBug.Monitor("Eviscerate", "Target", target?.Rarity.ToString() ?? "none");
+            DBug.Monitor("Eviscerate", "Frenzy", hasFrenzy);
+            DBug.Monitor("Eviscerate", "Next", action.ToString());
+        }
+        return skill == null ? null : new RotationAction(skill, action.ToString(),
+            Math.Max(100, skill.CastTimeMS) + Math.Clamp(Settings.ExtraCastLockoutMs, 100, 1500));
+    }
+}

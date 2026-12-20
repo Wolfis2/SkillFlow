@@ -12,6 +12,7 @@ using ImGuiNET;
 using Microsoft.CodeAnalysis;
 using System.Diagnostics;
 using System.Reflection.Metadata;
+using System.Runtime.InteropServices;
 using System.Security.Policy;
 using System.Xml.Linq;
 using SDColor = System.Drawing.Color;
@@ -110,6 +111,57 @@ public sealed class Engine : PluginModule {
     public Keys HeldKey => _currentlyHeldKey;
     public RotationSkillBase HeldSkill => _currentlyHeldSkill;
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeInput {
+        public uint Type;
+        public InputUnion Data;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeyboardInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput {
+        public int X, Y;
+        public uint MouseData, Flags, Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeyboardInput {
+        public ushort VirtualKey, Scan;
+        public uint Flags, Time;
+        public UIntPtr ExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint count, NativeInput[] inputs, int size);
+
+    private void SendKey(Keys key, bool down) {
+        var (flags, data) = key switch {
+            Keys.LButton => (down ? 0x0002u : 0x0004u, 0u),
+            Keys.RButton => (down ? 0x0008u : 0x0010u, 0u),
+            Keys.MButton => (down ? 0x0020u : 0x0040u, 0u),
+            Keys.XButton1 => (down ? 0x0080u : 0x0100u, 1u),
+            Keys.XButton2 => (down ? 0x0080u : 0x0100u, 2u),
+            _ => (0u, 0u)
+        };
+        if (flags == 0) {
+            if (down) Input.KeyDown(key);
+            else Input.KeyUp(key);
+            return;
+        }
+
+        var input = new NativeInput { Type = 0, Data = new InputUnion {
+            Mouse = new MouseInput { Flags = flags, MouseData = data }
+        } };
+        if (SendInput(1, new[] { input }, Marshal.SizeOf<NativeInput>()) != 1)
+            DBug.Log($"Failed to send mouse {(down ? "down" : "up")} for {key} (Win32 error {Marshal.GetLastWin32Error()}).", true);
+    }
+
     public void Initialise() {
         _frameStopwatch.Start();
         return;
@@ -178,7 +230,7 @@ public sealed class Engine : PluginModule {
                 LogAction(action);
                 if (action.Skill != null) action.Skill.Send();
 
-                Input.KeyDown(action.Key);
+                SendKey(action.Key, true);
                 _currentlyHeldKey = action.Key;
                 _currentlyHeldSkill = action.Skill;
             }
@@ -201,8 +253,8 @@ public sealed class Engine : PluginModule {
 
             if (action.Skill != null) action.Skill.Send();
 
-            Input.KeyDown(action.Key);
-            Input.KeyUp(action.Key);
+            SendKey(action.Key, true);
+            SendKey(action.Key, false);
 
             if (restoreAim) {
 
@@ -216,8 +268,8 @@ public sealed class Engine : PluginModule {
             LogAction(action);
             if (action.Skill != null) action.Skill.Send();
 
-            Input.KeyDown(action.Key);
-            Input.KeyUp(action.Key);
+            SendKey(action.Key, true);
+            SendKey(action.Key, false);
             return;
         }
 
@@ -226,7 +278,7 @@ public sealed class Engine : PluginModule {
     private void SafeReleaseCurrentKey() {
         Log($"Release key: {_currentlyHeldKey}");
         if (_currentlyHeldKey != Keys.None) {
-            Input.KeyUp(_currentlyHeldKey);
+            SendKey(_currentlyHeldKey, false);
             _currentlyHeldKey = Keys.None;
             _currentlyHeldSkill = null;
         }
