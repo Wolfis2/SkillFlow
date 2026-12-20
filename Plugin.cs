@@ -21,13 +21,15 @@ public class Plugin : BaseSettingsPlugin<Settings> {
 
     public Dictionary<string, object> AllRotationSettings { get; set; } = new();
 
-    public string RotationsBackupDirectory => Path.Combine(ConfigDirectory, "RotationsBackup");
+    public string DataDirectory => Path.Combine(PluginSourceDirectory, "config");
+    public string RotationsBackupDirectory => Path.Combine(DataDirectory, "RotationsBackup");
     public string RotationsSourceDirectory ="";
     public string PluginSourceDirectory = "";
-    public string RotationSettingsFile => Path.Combine(ConfigDirectory, "rotations.json");
+    public string RotationSettingsFile => Path.Combine(DataDirectory, "rotations.json");
 
 
     private System.Timers.Timer _saveTimer;
+    private bool _rotationsReady;
     public bool NeedsRestart { get; set; } = false;
 
     DXT.FloatingToolbar.Button _levelButton;
@@ -44,15 +46,20 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     public override bool Initialise() {
         CanUseMultiThreading = true;
         var myWrapper = PluginManager.Plugins.FirstOrDefault(p => p.Name == this.Name);
-        if (myWrapper != null) {
-            PluginSourceDirectory = Path.GetDirectoryName(myWrapper.SourceProjectPath);
-            RotationsSourceDirectory = Path.Combine(PluginSourceDirectory, "Rotations");
-        }
+        PluginSourceDirectory = !string.IsNullOrWhiteSpace(myWrapper?.SourceProjectPath)
+            ? Path.GetDirectoryName(myWrapper.SourceProjectPath) ?? DirectoryFullName
+            : DirectoryFullName;
+        RotationsSourceDirectory = Path.Combine(PluginSourceDirectory, "Rotations");
 
         Initialise_DXT();
         Engine.Initialise();
 
-        Initialise_Rotations();
+        try {
+            Initialise_Rotations();
+        } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException) {
+            DBug.Log($"Could not initialize SkillFlow rotation data: {ex.Message}", false);
+            return false;
+        }
         return base.Initialise();
     }
     private void Initialise_DXT() {
@@ -90,6 +97,7 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     }
 
     public override void OnClose() {
+        _saveTimer?.Stop();
         SaveRotationData();
     }
 
@@ -120,19 +128,19 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     //--| Rotations |--------------------------------------------------------------------------------------------------------
     public Dictionary<string, RotationBase> LoadedRotations { get; } = new();
     private void Initialise_Rotations() {
-        if (!Directory.Exists(ConfigDirectory)) {
-            Directory.CreateDirectory(ConfigDirectory);
-        }
+        PluginData.Prepare(DataDirectory, ConfigDirectory);
+        LoadFromFile();
+        CheckForMissingRepoFolders();
+        LoadRotations();
+        _rotationsReady = true;
         _saveTimer = new System.Timers.Timer(30000);
         _saveTimer.Elapsed += (s, e) => SaveRotationData();
         _saveTimer.AutoReset = true;
         _saveTimer.Enabled = true;
 
-        LoadFromFile();
-        CheckForMissingRepoFolders();
-        LoadRotations();
     }
     public void SaveRotationData() {
+        if (!_rotationsReady) return;
         try {
             string json = Newtonsoft.Json.JsonConvert.SerializeObject(AllRotationSettings, Newtonsoft.Json.Formatting.Indented);
 
@@ -141,7 +149,9 @@ public class Plugin : BaseSettingsPlugin<Settings> {
                 sw.Write(json);
             }
         }
-        catch (Exception) { /* Fail silently */ }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException) {
+            DBug.Log($"Failed to save rotation settings: {ex.Message}", false);
+        }
     }
 
     private void CheckForMissingRepoFolders() {
@@ -173,15 +183,9 @@ public class Plugin : BaseSettingsPlugin<Settings> {
     }
     private void LoadFromFile() {
         if (File.Exists(RotationSettingsFile)) {
-            try {
-                string json = File.ReadAllText(RotationSettingsFile);
-                AllRotationSettings = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, object>>(json)
-                                     ?? new Dictionary<string, object>();
-            }
-            catch (Exception ex) {
-                DBug.Log($"Failed to load settings file: {ex.Message}", false);
-                AllRotationSettings = new Dictionary<string, object>();
-            }
+            string json = File.ReadAllText(RotationSettingsFile);
+            AllRotationSettings = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, object>>(json)
+                ?? throw new Newtonsoft.Json.JsonSerializationException("Rotation settings contain no data.");
         }
     }
     private void LoadRotations() {
@@ -222,14 +226,7 @@ public class Plugin : BaseSettingsPlugin<Settings> {
             }
         }
 
-        if (!string.IsNullOrEmpty(Settings.SelectedRotationName) &&
-            !LoadedRotations.ContainsKey(Settings.SelectedRotationName)) {
-            Settings.SelectedRotationName = LoadedRotations.Count > 0 ? LoadedRotations.Keys.First() : null;
-        }
-
-        if (string.IsNullOrEmpty(Settings.SelectedRotationName) && LoadedRotations.Count > 0) {
-            Settings.SelectedRotationName = LoadedRotations.Keys.First();
-        }
+        Settings.SelectedRotationName = RotationSelection.Select(Settings.SelectedRotationName, LoadedRotations.Keys);
     }
 
     private void LoadRotation() {
@@ -272,14 +269,7 @@ public class Plugin : BaseSettingsPlugin<Settings> {
             }
         }
 
-        if (!string.IsNullOrEmpty(Settings.SelectedRotationName) &&
-            !LoadedRotations.ContainsKey(Settings.SelectedRotationName)) {
-            Settings.SelectedRotationName = LoadedRotations.Count > 0 ? LoadedRotations.Keys.First() : null;
-        }
-
-        if (string.IsNullOrEmpty(Settings.SelectedRotationName) && LoadedRotations.Count > 0) {
-            Settings.SelectedRotationName = LoadedRotations.Keys.First();
-        }
+        Settings.SelectedRotationName = RotationSelection.Select(Settings.SelectedRotationName, LoadedRotations.Keys);
     }
 
 

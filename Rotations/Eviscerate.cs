@@ -26,13 +26,21 @@ public sealed class EviscerateRotation : RotationBase {
         public SkillSetting Engage = new() { Id = "EngagePlayer", Key = Keys.NumPad6 };
         public SkillSetting Eviscerate = new() { Id = "EvisceratePlayer", Key = Keys.XButton1 };
         public SkillSetting Warcry = new() { Key = Keys.Q };
+        public SkillSetting InfernalCry = new() { Key = Keys.MButton };
         public SkillSetting Sandblast = new() { Key = Keys.F };
         public SkillSetting Dash = new() { Key = Keys.Y };
         public bool UseDash = true;
+        public bool UseWhispers = true;
+        public bool UseInfernalCry = true;
+        public int InfernalCryRange = 40;
+        public int InfernalCryEstimatedAttacks = 2;
+        public int InfernalCryIntervalSeconds = 8;
         public int DashMinDistance = 35;
         public int DashCooldownSeconds = 5;
         public int TargetRadius = 20;
         public int ExtraCastLockoutMs = 300;
+        public bool CompensateForLatency = true;
+        public int RandomDelayMaxMs = 10;
         public bool ShowDiagnostics = false;
         public bool UseSandblastIconDetection = false;
     }
@@ -44,6 +52,8 @@ public sealed class EviscerateRotation : RotationBase {
     private string _iconStatus = "Not sampled";
     private string _iconMetrics = "";
     private long _iconSampleAt;
+    private bool _latencyErrorLogged;
+    private int _attacksSinceInfernalCry;
 
     private sealed class Skill : RotationSkillBase {
         private readonly SkillSetting _settings;
@@ -55,6 +65,7 @@ public sealed class EviscerateRotation : RotationBase {
         _skills[Settings.Engage] = new Skill("Engage", Settings.Engage);
         _skills[Settings.Eviscerate] = new Skill("Eviscerate", Settings.Eviscerate);
         _skills[Settings.Warcry] = new Skill("Whispers", Settings.Warcry);
+        _skills[Settings.InfernalCry] = new Skill("Infernal Cry", Settings.InfernalCry);
         _skills[Settings.Sandblast] = new Skill("Sandblast", Settings.Sandblast);
         _skills[Settings.Dash] = new Skill("Rending Dash", Settings.Dash);
     }
@@ -65,9 +76,16 @@ public sealed class EviscerateRotation : RotationBase {
         DrawSkill("Engage", Settings.Engage);
         DrawSkill("Eviscerate", Settings.Eviscerate);
         DrawSkill("Whispers of the Damned", Settings.Warcry);
+        DrawSkill("Infernal Cry", Settings.InfernalCry);
         DrawSkill("Sandblast", Settings.Sandblast);
         DrawSkill("Rending Dash", Settings.Dash);
         ImGui.Checkbox("Use Rending Dash to approach", ref Settings.UseDash);
+        ImGui.Checkbox("Use Whispers of the Damned", ref Settings.UseWhispers);
+        ImGui.Checkbox("Use Infernal Cry", ref Settings.UseInfernalCry);
+        ImGui.SliderInt("Infernal Cry range (grid units)", ref Settings.InfernalCryRange, 10, 100);
+        ImGui.SliderInt("Infernal Cry estimated empowered attacks", ref Settings.InfernalCryEstimatedAttacks, 1, 20);
+        ImGui.SliderInt("Infernal Cry minimum interval (seconds)", ref Settings.InfernalCryIntervalSeconds, 1, 30);
+        ImGui.TextWrapped("Infernal Cry prefers groups of 3 or more, or any nearby rare or unique. Attack count is estimated, not read from the game.");
         ImGui.Checkbox("Show Eviscerate diagnostics", ref Settings.ShowDiagnostics);
         ImGui.Checkbox("Experimental: detect Sandblast Glory from its icon", ref Settings.UseSandblastIconDetection);
         ImGui.TextWrapped("Samples the visible Sandblast icon in memory only. Obscured icons or display settings may prevent detection.");
@@ -75,6 +93,9 @@ public sealed class EviscerateRotation : RotationBase {
         ImGui.SliderInt("Dash minimum interval (seconds)", ref Settings.DashCooldownSeconds, 1, 30);
         ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
         ImGui.SliderInt("Extra cast protection (ms)", ref Settings.ExtraCastLockoutMs, 100, 1500);
+        ImGui.Checkbox("Compensate for reported latency", ref Settings.CompensateForLatency);
+        ImGui.SliderInt("Maximum random delay (ms)", ref Settings.RandomDelayMaxMs, 0, 30);
+        ImGui.TextWrapped("Random delays do not prevent detection or bans.");
         var player = GameController?.Player;
         if (player != null && player.IsValid) {
             var buffs = player.Buffs;
@@ -83,12 +104,16 @@ public sealed class EviscerateRotation : RotationBase {
     }
 
     private void DrawSkill(string label, SkillSetting setting) {
+        float width = ImGui.GetContentRegionAvail().X;
+        float keyWidth = 100 + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(label).X;
         DrawKey(label, ref setting.Key);
         var actor = GameController?.Player?.GetComponent<Actor>();
         var ids = actor?.ActorSkills.Where(s => s.IsOnSkillBar)
             .Select(s => s.Name).Where(s => !string.IsNullOrEmpty(s))
             .Distinct().OrderBy(s => s).ToArray() ?? Array.Empty<string>();
-        ImGui.SameLine();
+        bool sameLine = width >= keyWidth + 220;
+        if (sameLine) ImGui.SameLine();
+        ImGui.SetNextItemWidth(Math.Max(60, Math.Min(240, width - (sameLine ? keyWidth : 0) - 80)));
         if (ImGui.BeginCombo($"Skill ID##{label}", string.IsNullOrEmpty(setting.Id) ? "(select)" : setting.Id)) {
             if (ImGui.Selectable($"(none)##{label}", string.IsNullOrEmpty(setting.Id))) setting.Id = "";
             foreach (var id in ids) {
@@ -97,7 +122,6 @@ public sealed class EviscerateRotation : RotationBase {
             ImGui.EndCombo();
         }
         if (!string.IsNullOrEmpty(setting.Id) && !ids.Contains(setting.Id)) {
-            ImGui.SameLine();
             ImGui.TextUnformatted("Not on skill bar");
         }
     }
@@ -138,10 +162,15 @@ public sealed class EviscerateRotation : RotationBase {
         var player = game?.Player;
         if (player == null || !player.IsValid || !player.TryGetComponent<Actor>(out var actor)) return;
 
+        var display = ImGui.GetIO().DisplaySize;
+        ImGui.SetNextWindowSizeConstraints(new Vector2(200, 100),
+            new Vector2(Math.Max(200, display.X - 32), Math.Max(100, display.Y - 32)));
         if (ImGui.Begin("Eviscerate diagnostics", ref Settings.ShowDiagnostics, ImGuiWindowFlags.AlwaysAutoResize)) {
             var trigger = (GetAsyncKeyState((int)Settings.Trigger) & 0x8000) != 0;
             ImGui.TextUnformatted($"Trigger: {trigger}   Game focused: {game.Window?.IsForeground() == true}");
-            ImGui.TextUnformatted($"Last decision: {_lastDecision}");
+            ImGui.TextUnformatted($"Reported latency: {game.IngameState?.ServerData?.Latency.ToString() ?? "unavailable"} ms; compensation: {Settings.CompensateForLatency}");
+            ImGui.TextUnformatted($"Estimated attacks since Infernal Cry: {_attacksSinceInfernalCry}");
+            ImGui.TextWrapped($"Last decision: {_lastDecision}");
             if (Settings.UseSandblastIconDetection) {
                 ImGui.TextUnformatted($"Sandblast icon: {_iconStatus}");
                 if (_iconSampleAt != 0)
@@ -153,13 +182,14 @@ public sealed class EviscerateRotation : RotationBase {
                 .Where(b => b.Name.Contains("charge", StringComparison.OrdinalIgnoreCase) ||
                     b.Name.Contains("whisper", StringComparison.OrdinalIgnoreCase) ||
                     b.Name.Contains("warcry", StringComparison.OrdinalIgnoreCase) ||
+                    b.Name.Contains("infernal", StringComparison.OrdinalIgnoreCase) ||
                     b.Name.Contains("sand_vortex", StringComparison.OrdinalIgnoreCase))
                 .Select(b => $"{b.Name} ({b.BuffCharges})").ToArray();
-            ImGui.TextUnformatted("Relevant buffs: " + (buffs.Length == 0 ? "(none)" : string.Join(", ", buffs)));
+            ImGui.TextWrapped("Relevant buffs: " + (buffs.Length == 0 ? "(none)" : string.Join(", ", buffs)));
             var skills = actor.ActorSkills.ToList();
             ImGui.TextUnformatted($"Player action: {actor.Action}; current skill: {actor.CurrentAction?.Skill?.Name ?? "none"}");
             ImGui.TextUnformatted("Skills in use: " + string.Join(", ", skills.Where(s => s.IsUsing).Select(s => s.Name)));
-            foreach (var setting in new[] { Settings.Engage, Settings.Eviscerate, Settings.Warcry, Settings.Sandblast }) {
+            foreach (var setting in new[] { Settings.Engage, Settings.Eviscerate, Settings.Warcry, Settings.InfernalCry, Settings.Sandblast }) {
                 var matching = skills.Where(s => s.Name == setting.Id).ToList();
                 if (matching.Count == 0) {
                     ImGui.TextUnformatted($"{setting.Id}: not found");
@@ -276,6 +306,16 @@ public sealed class EviscerateRotation : RotationBase {
             return null;
         }
 
+        int? latency = Settings.CompensateForLatency ? game.IngameState?.ServerData?.Latency : 0;
+        if (!latency.HasValue || latency < 0 || latency > 5000) {
+            _iconDetector.Reset();
+            _lastDecision = "Reported latency unavailable or invalid; rotation paused";
+            if (!_latencyErrorLogged) DBug.Log(_lastDecision, false);
+            _latencyErrorLogged = true;
+            return null;
+        }
+        _latencyErrorLogged = false;
+
         var actorSkills = actor.ActorSkills.ToList();
         var gloryBySkill = player.TryGetHashComponent<GloryComponent>(out var gloryComponent)
             ? gloryComponent.GloryBySkillAddress : null;
@@ -306,12 +346,24 @@ public sealed class EviscerateRotation : RotationBase {
         bool hasWarcry = buffs.Any(b => b.Name == "warcry_physical_dark_whispers");
         var dash = _skills[Settings.Dash];
         var warcry = _skills[Settings.Warcry];
+        var infernalCry = _skills[Settings.InfernalCry];
         var sandblast = _skills[Settings.Sandblast];
         var engage = _skills[Settings.Engage];
         var eviscerate = _skills[Settings.Eviscerate];
 
+        var nearby = Settings.UseInfernalCry && target != null && infernalCry.CanUse()
+            ? game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster &&
+                !e.IsDead && !e.IsHidden && e.IsHostile &&
+                Vector2.Distance(e.GridPos, player.GridPos) <= Math.Clamp(Settings.InfernalCryRange, 10, 100)).ToList()
+            : new List<Entity>();
+        bool infernalReady = EviscerateDecision.InfernalCryReady(
+            Settings.UseInfernalCry, target != null, infernalCry.CanUse(), nearby.Count,
+            nearby.Any(e => e.Rarity == MonsterRarity.Rare || e.Rarity == MonsterRarity.Unique),
+            infernalCry.LastSendMS, _attacksSinceInfernalCry,
+            Settings.InfernalCryEstimatedAttacks, Settings.InfernalCryIntervalSeconds);
+
         bool iconConfirmationPending = false;
-        if (!sandblastGloryKnown && Settings.UseSandblastIconDetection && sandblast.CanUse() &&
+        if (!infernalReady && !sandblastGloryKnown && Settings.UseSandblastIconDetection && sandblast.CanUse() &&
             sandblast.LastSendMS > 500) {
             bool sampled = _iconDetector.Poll(Environment.TickCount64, () => SampleSandblastIcon(game));
             iconConfirmationPending = _iconDetector.Pending || (_iconDetector.Confirmed && !sampled);
@@ -325,18 +377,20 @@ public sealed class EviscerateRotation : RotationBase {
             actor.Action == ActionFlags.UsingAbility || iconConfirmationPending, hasFrenzy, hasWarcry,
             Settings.UseDash && target != null && Vector2.Distance(target.GridPos, player.GridPos) >= Settings.DashMinDistance &&
                 dash.CanUse() && dash.LastSendMS >= Math.Max(1, Settings.DashCooldownSeconds) * 1000L,
-            warcry.CanUse() && warcry.LastSendMS > 1500,
+            Settings.UseWhispers && warcry.CanUse() && warcry.LastSendMS > 1500,
             sandblastGloryFull && sandblast.CanUse() && sandblast.LastSendMS > 500,
             engage.CanUse() && engage.LastSendMS > 150,
-            eviscerate.CanUse() && eviscerate.LastSendMS > 500);
+            eviscerate.CanUse() && eviscerate.LastSendMS > 500,
+            infernalReady);
 
         var action = EviscerateDecision.Choose(state);
         if (action == EviscerateAction.Sandblast) _iconDetector.Reset();
         _lastDecision = iconConfirmationPending ? "Confirming Sandblast icon" :
-            $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, warcry={state.CanWarcry}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
+            $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         var skill = action switch {
             EviscerateAction.Dash => dash,
             EviscerateAction.Warcry => warcry,
+            EviscerateAction.InfernalCry => infernalCry,
             EviscerateAction.Sandblast => sandblast,
             EviscerateAction.Engage => engage,
             EviscerateAction.Eviscerate => eviscerate,
@@ -347,7 +401,12 @@ public sealed class EviscerateRotation : RotationBase {
             DBug.Monitor("Eviscerate", "Frenzy", hasFrenzy);
             DBug.Monitor("Eviscerate", "Next", action.ToString());
         }
+        if (action == EviscerateAction.InfernalCry) _attacksSinceInfernalCry = 0;
+        else if (action is EviscerateAction.Dash or EviscerateAction.Sandblast or
+            EviscerateAction.Engage or EviscerateAction.Eviscerate)
+            _attacksSinceInfernalCry = Math.Min(_attacksSinceInfernalCry + 1, 20);
         return skill == null ? null : new RotationAction(skill, action.ToString(),
-            EviscerateDecision.LockoutMs(action, skill.CastTimeMS, Settings.ExtraCastLockoutMs));
+            EviscerateDecision.LockoutMs(action, skill.CastTimeMS, Settings.ExtraCastLockoutMs,
+                latency.Value, Random.Shared.Next(Math.Clamp(Settings.RandomDelayMaxMs, 0, 30) + 1)));
     }
 }

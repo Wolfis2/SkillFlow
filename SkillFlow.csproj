@@ -11,9 +11,9 @@
 
   <ItemGroup>
     <Compile Remove="Tests\**\*.cs" />
-    <Content Include="config\**">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
+    <Compile Remove="config\**\*.cs" />
+    <None Remove="config\**" />
+    <EmbeddedResource Remove="config\**" />
     <Content Include="Media\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

@@ -1,19 +1,43 @@
 # Eviscerate rotation
 
-Select **Eviscerate** in SkillFlow. This rotation is intended for the low-budget
+Eviscerate is selected automatically on first load; an existing selection is
+preserved. This rotation is intended for the low-budget
 two-Greentusk setup, not the Shock and Awe autobomber.
 
 In the rotation settings, match each key to its in-game binding. Defaults are
 right mouse for the trigger, numpad 6 for Engage, mouse 4 for Eviscerate, Q for
-Whispers of the Damned, F for Sandblast and Y for Rending Dash. Leave the
+Whispers of the Damned, middle mouse for Infernal Cry, F for Sandblast and Y
+for Rending Dash. Leave the
 trigger unbound in the game. Hover over a key button and press a key to change
 it. Do not assign the trigger to an output skill.
 
 With the character and skills loaded, select the internal skill ID from each
 dropdown. Engage and Eviscerate have initial IDs; verify them against the live
-list. Whispers, Sandblast and Rending Dash must be selected manually. An
-unselected or unavailable skill is skipped. Use Whispers, not Infernal Cry:
-the buff check is specific to Whispers. Slicing Winds is not automated.
+list. Whispers, Infernal Cry, Sandblast and Rending Dash must be selected
+manually. An unselected or unavailable skill is skipped. Whispers and Infernal
+Cry can be enabled independently; the build guide recommends replacing
+Whispers with Infernal Cry at higher investment. Slicing Winds is not
+automated.
+
+Infernal Cry is prioritized before other skills when a rare or unique enemy,
+or at least three enemies, are near the player and a target is selected. Its
+base radius is 4 metres; the default 40-grid-unit range is an estimate and can
+be adjusted for area modifiers and live behaviour. Monster power varies by
+type and rarity, so enemy count is not an exact power measurement. Raging Cry
+support grants Rage based on counted power; Infernal Cry alone does not.
+
+Infernal Cry's enemy destabilisation lasts 8 seconds, whereas its melee attack
+empowerments are consumed by attacks and expire after 15 seconds. The host has
+no verified live remaining-empowerment reading here, so the rotation estimates
+remaining uses from its own attack attempts. The default estimate is two
+attacks; adjust it to match your build (the guide's particular setup uses
+nine). Manual attacks, failed inputs, support gems and other effects can make
+the estimate inaccurate. The default minimum recast interval is eight seconds;
+it can be adjusted for cooldown modifiers or to allow earlier charge bypass.
+Cooldown bypass may consume an Endurance Charge. Live verification is needed.
+See [Infernal Cry](https://poe2db.tw/us/Infernal_Cry),
+[Raging Cry](https://poe2db.tw/us/Raging_Cry), and
+[Warcry mechanics](https://www.poe2wiki.net/wiki/Warcry).
 
 Hold the trigger to use Sandblast when its per-skill Glory reaches its reported
 maximum and the skill is ready, even without a target or while a Sand Disk is
@@ -27,13 +51,22 @@ saved. This fallback is experimental: an obscured icon, display changes, or
 other visual effects can prevent or misidentify detection. Test it carefully
 and disable it if it behaves unexpectedly. Near a hostile enemy, the
 rotation approaches with Rending Dash when enabled and sufficiently far away,
-refreshes Whispers, and alternates Engage without Frenzy charges with
+refreshes enabled warcries, and alternates Engage without Frenzy charges with
 Eviscerate when charged. It waits while a skill is in use; Engage has a shorter
-retry delay while other skills retain the configurable cast protection. The game must be
+retry delay while other skills retain the configurable cast protection.
+By default, the reported latency increases the post-cast protection if it
+exceeds the existing protection. Invalid or unavailable latency pauses the
+rotation and logs an error; disable **Compensate for reported latency** if the
+host cannot provide a reliable value. A configurable 0-30 ms random delay is
+also added after each action (default maximum 10 ms; set to 0 to disable).
+Neither feature prevents detection or account bans: game-interacting automation
+is prohibited by GGG policy. The game must be
 foreground with chat and large panels closed. Release the trigger to stop.
 Disable automated Dash to reserve its cooldown for emergencies.
 
-This implementation has not yet been verified in live combat. Test in a safe
+Screen sampling uses the skill icon's reported position and size, rather than a
+fixed screen resolution. Icons smaller than 24 pixels and obscured or unusual
+display configurations may not be recognized. Test in a safe
 area first: confirm the selected IDs, mouse 4 input, Frenzy and Whispers buff
 detection, Sandblast availability (including Glory), and that Eviscerate is
 not interrupted. Increase the extra cast protection if needed. The combat log
@@ -43,3 +76,8 @@ behaviour is unexpected.
 Enable **Show Eviscerate diagnostics** to inspect live buff IDs, skill
 readiness and the last rotation decision while troubleshooting. The displayed
 decision is retained after releasing the trigger.
+
+SkillFlow stores rotation settings and rotation backups in `config` inside the
+plugin folder. On first startup it copies missing files from the previous
+host-managed SkillFlow configuration without deleting or overwriting them.
+ExileCore2 still manages its own shared plugin settings separately.

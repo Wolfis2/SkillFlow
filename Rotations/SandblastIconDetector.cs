@@ -31,15 +31,42 @@ internal sealed class SandblastIconDetector {
     public static Measurements Measure(int width, int height, Func<int, int, Color> pixel) {
         if (width < 24 || height < 24) return default;
         return new Measurements(
-            Fraction(width, height, pixel, 0.30, 0.035, 0.49, 0.065, IsGold),
+            Math.Max(Fraction(width, height, pixel, 0.30, 0.035, 0.49, 0.065, IsGold),
+                BestTopRow(width, height, pixel)),
             Fraction(width, height, pixel, 0.12, 0.89, 0.45, 0.99, IsGold),
-            Fraction(width, height, pixel, 0.03, 0.18, 0.12, 0.70, IsGold),
+            Math.Max(Fraction(width, height, pixel, 0.03, 0.18, 0.12, 0.70, IsGold),
+                BestLeftColumn(width, height, pixel)),
             Fraction(width, height, pixel, 0.18, 0.30, 0.42, 0.70, IsDark),
             Fraction(width, height, pixel, 0.56, 0.32, 0.77, 0.59, IsGlow));
     }
 
     private static bool IsGold(Color c) =>
         c.R >= 155 && c.G >= 135 && c.R >= c.B + 40 && c.G >= c.B + 30;
+
+    private static bool IsRingColor(Color c) => IsGold(c) ||
+        (c.G >= 155 && c.B >= 155 && c.G >= c.R + 30 && c.B >= c.R + 30);
+
+    private static double BestTopRow(int width, int height, Func<int, int, Color> pixel) {
+        int left = (int)(width * 0.30), right = (int)(width * 0.49);
+        double best = 0;
+        for (int y = 0; y < Math.Max(1, (int)(height * 0.18)); y++) {
+            int count = 0;
+            for (int x = left; x < right; x++) if (IsRingColor(pixel(x, y))) count++;
+            best = Math.Max(best, (double)count / (right - left));
+        }
+        return best;
+    }
+
+    private static double BestLeftColumn(int width, int height, Func<int, int, Color> pixel) {
+        int top = (int)(height * 0.18), bottom = (int)(height * 0.70);
+        double best = 0;
+        for (int x = 0; x < Math.Max(1, (int)(width * 0.15)); x++) {
+            int count = 0;
+            for (int y = top; y < bottom; y++) if (IsRingColor(pixel(x, y))) count++;
+            best = Math.Max(best, (double)count / (bottom - top));
+        }
+        return best;
+    }
 
     private static bool IsDark(Color c) => Math.Max(c.R, Math.Max(c.G, c.B)) < 110;
 
