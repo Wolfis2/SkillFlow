@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="EviscerateDecisionTests.cs" />
     <Compile Include="..\Rotations\EviscerateDecision.cs" Link="EviscerateDecision.cs" />
+    <Compile Include="..\Rotations\SandblastIconDetector.cs" Link="SandblastIconDetector.cs" />
   </ItemGroup>
 </Project>

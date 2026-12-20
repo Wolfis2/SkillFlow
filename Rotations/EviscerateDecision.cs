@@ -21,7 +21,7 @@ internal static class EviscerateDecision {
 
     public static int LockoutMs(EviscerateAction action, int castTimeMs, int extraProtectionMs) =>
         Math.Max(100, castTimeMs) +
-        (action == EviscerateAction.Engage ? 100 : Math.Clamp(extraProtectionMs, 100, 1500));
+        (action == EviscerateAction.Engage ? 50 : Math.Clamp(extraProtectionMs, 100, 1500));
 
     public static bool GloryIsFull(float glory, int maximum) =>
         maximum > 0 && glory >= maximum;

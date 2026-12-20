@@ -17,8 +17,15 @@ the buff check is specific to Whispers. Slicing Winds is not automated.
 
 Hold the trigger to use Sandblast when its per-skill Glory reaches its reported
 maximum and the skill is ready, even without a target or while a Sand Disk is
-active. Sandblast is skipped if its current or maximum Glory is unavailable.
-These Glory readings still need live verification. Near a hostile enemy, the
+active. Sandblast is skipped if its current or maximum Glory is unavailable
+unless the optional icon fallback is enabled.
+These Glory readings still need live verification. The optional **Experimental:
+detect Sandblast Glory from its icon** setting uses the on-screen icon when the
+Glory component has no matching reading. It samples only the icon while the
+trigger is held and the game is foreground; images are held in memory and never
+saved. This fallback is experimental: an obscured icon, display changes, or
+other visual effects can prevent or misidentify detection. Test it carefully
+and disable it if it behaves unexpectedly. Near a hostile enemy, the
 rotation approaches with Rending Dash when enabled and sufficiently far away,
 refreshes Whispers, and alternates Engage without Frenzy charges with
 Eviscerate when charged. It waits while a skill is in use; Engage has a shorter

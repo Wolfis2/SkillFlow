@@ -1,7 +1,6 @@
 using DieselExileTools.Common;
 using DieselExileTools.ExileCore2;
 using ExileCore2;
-using ExileCore2.PoEMemory;
 using ExileCore2.PoEMemory.Components;
 using ExileCore2.PoEMemory.MemoryObjects;
 using ExileCore2.Shared.Enums;
@@ -35,11 +34,14 @@ public sealed class EviscerateRotation : RotationBase {
         public int TargetRadius = 20;
         public int ExtraCastLockoutMs = 300;
         public bool ShowDiagnostics = false;
+        public bool UseSandblastIconDetection = false;
     }
 
     public RotationSettings Settings = new();
     private readonly Dictionary<SkillSetting, Skill> _skills = new();
+    private readonly SandblastIconDetector _iconDetector = new();
     private string _lastDecision = "Waiting for trigger";
+    private string _iconStatus = "Not sampled";
 
     private sealed class Skill : RotationSkillBase {
         private readonly SkillSetting _settings;
@@ -65,6 +67,8 @@ public sealed class EviscerateRotation : RotationBase {
         DrawSkill("Rending Dash", Settings.Dash);
         ImGui.Checkbox("Use Rending Dash to approach", ref Settings.UseDash);
         ImGui.Checkbox("Show Eviscerate diagnostics", ref Settings.ShowDiagnostics);
+        ImGui.Checkbox("Experimental: detect Sandblast Glory from its icon", ref Settings.UseSandblastIconDetection);
+        ImGui.TextWrapped("Samples the visible Sandblast icon in memory only. Obscured icons or display settings may prevent detection.");
         ImGui.SliderInt("Dash minimum distance", ref Settings.DashMinDistance, 10, 100);
         ImGui.SliderInt("Dash minimum interval (seconds)", ref Settings.DashCooldownSeconds, 1, 30);
         ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
@@ -114,6 +118,18 @@ public sealed class EviscerateRotation : RotationBase {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);
 
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct NativePoint { public int X, Y; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool ClientToScreen(IntPtr window, ref NativePoint point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetClientRect(IntPtr window, out NativeRect rect);
+
     public override void Render() {
         if (!Settings.ShowDiagnostics) return;
         var game = GameController;
@@ -124,6 +140,8 @@ public sealed class EviscerateRotation : RotationBase {
             var trigger = (GetAsyncKeyState((int)Settings.Trigger) & 0x8000) != 0;
             ImGui.TextUnformatted($"Trigger: {trigger}   Game focused: {game.Window?.IsForeground() == true}");
             ImGui.TextUnformatted($"Last decision: {_lastDecision}");
+            if (Settings.UseSandblastIconDetection)
+                ImGui.TextUnformatted($"Sandblast icon: {_iconStatus}");
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
             var buffs = player.Buffs
@@ -164,36 +182,8 @@ public sealed class EviscerateRotation : RotationBase {
                     }
                 }
             }
-            if (ImGui.TreeNode("Sandblast icon elements")) {
-                var icon = game.IngameState?.IngameUi?.SkillBar?.Skills
-                    .FirstOrDefault(s => s?.Skill?.Name == Settings.Sandblast.Id && s.IsVisible);
-                if (icon == null) {
-                    ImGui.TextUnformatted("Visible Sandblast icon not found");
-                } else {
-                    if (ImGui.BeginChild("##sandblast-icon-tree", new Vector2(1100, 400), ImGuiChildFlags.None)) {
-                        int remaining = 40;
-                        DrawIconElement(icon, "icon", 0, ref remaining);
-                        if (remaining == 0) ImGui.TextUnformatted("Additional elements omitted");
-                    }
-                    ImGui.EndChild();
-                }
-                ImGui.TreePop();
-            }
         }
         ImGui.End();
-    }
-
-    private static void DrawIconElement(Element element, string path, int depth, ref int remaining) {
-        if (remaining <= 0) return;
-        remaining--;
-        var rect = element.GetClientRect();
-        ImGui.TextUnformatted($"{path}: visible={element.IsVisibleLocal}, active={element.IsActive}, saturated={element.IsSaturated}, highlight={element.isHighlighted}/{element.HasShinyHighlight}, size={rect.Width:F0}x{rect.Height:F0}");
-        ImGui.TextUnformatted($"  texture={element.TextureName ?? "(none)"}, text={element.Text ?? "(none)"}");
-        if (depth >= 2) return;
-        var children = element.Children;
-        for (int i = 0; i < children.Count && remaining > 0; i++) {
-            if (children[i] != null) DrawIconElement(children[i], $"{path}.{i}", depth + 1, ref remaining);
-        }
     }
 
     private Entity? FindTarget() {
@@ -207,8 +197,65 @@ public sealed class EviscerateRotation : RotationBase {
             .ThenBy(e => Vector2.Distance(e.GridPos, cursor)).FirstOrDefault();
     }
 
+    private void SetIconStatus(string status, bool error = false) {
+        if (error && status != _iconStatus) DBug.Log($"Sandblast icon detection: {status}", false);
+        _iconStatus = status;
+    }
+
+    private bool SampleSandblastIcon(GameController game) {
+        var matches = game.IngameState?.IngameUi?.SkillBar?.Skills
+            .Where(s => s != null && s.IsVisible && s.Skill?.Name == Settings.Sandblast.Id)
+            .Take(2).ToList();
+        if (matches == null || matches.Count != 1) {
+            SetIconStatus("Expected one visible Sandblast icon", true);
+            return false;
+        }
+
+        var icon = matches[0];
+        if (icon.TextureName?.Contains("duelistsandvortex", StringComparison.OrdinalIgnoreCase) != true) {
+            SetIconStatus("Unrecognized Sandblast icon texture", true);
+            return false;
+        }
+        var rect = icon.GetClientRect();
+        if (!float.IsFinite(rect.X) || !float.IsFinite(rect.Y) ||
+            !float.IsFinite(rect.Width) || !float.IsFinite(rect.Height) ||
+            rect.Width < 24 || rect.Height < 24 || rect.Width > 512 || rect.Height > 512) {
+            SetIconStatus("Invalid Sandblast icon size", true);
+            return false;
+        }
+
+        int x = (int)Math.Round(rect.X), y = (int)Math.Round(rect.Y);
+        int width = (int)Math.Round(rect.Width), height = (int)Math.Round(rect.Height);
+        IntPtr window = game.Window.Process.MainWindowHandle;
+        if (window == IntPtr.Zero || !GetClientRect(window, out var client) ||
+            x < 0 || y < 0 || x + width > client.Right || y + height > client.Bottom) {
+            SetIconStatus("Sandblast icon is outside the game window", true);
+            return false;
+        }
+        var position = new NativePoint { X = x, Y = y };
+        if (!ClientToScreen(window, ref position)) {
+            SetIconStatus("Could not locate game window on screen", true);
+            return false;
+        }
+
+        try {
+            using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using var graphics = System.Drawing.Graphics.FromImage(bitmap);
+            graphics.CopyFromScreen(position.X, position.Y, 0, 0, new System.Drawing.Size(width, height));
+            bool full = SandblastIconDetector.IsFull(width, height, bitmap.GetPixel);
+            SetIconStatus(full ? "Full-looking icon" : "Not full or icon obscured");
+            return full;
+        } catch (System.Runtime.InteropServices.ExternalException ex) {
+            SetIconStatus($"Screen read failed: {ex.Message}", true);
+            return false;
+        }
+    }
+
     public override RotationAction GetNextAction() {
-        if ((GetAsyncKeyState((int)Settings.Trigger) & 0x8000) == 0) return null;
+        if ((GetAsyncKeyState((int)Settings.Trigger) & 0x8000) == 0) {
+            _iconDetector.Reset();
+            return null;
+        }
         var game = GameController;
         var ui = game?.IngameState?.IngameUi;
         var player = game?.Player;
@@ -217,6 +264,7 @@ public sealed class EviscerateRotation : RotationBase {
             ui.LargePanels.Any(p => p.IsVisible) || ui.FullscreenPanels.Any(p => p.IsVisible) ||
             player == null || !player.IsValid ||
             !player.TryGetComponent<Actor>(out var actor) || !player.TryGetComponent<Life>(out var life)) {
+            _iconDetector.Reset();
             _lastDecision = "Game not focused, a panel is open, or player data unavailable";
             return null;
         }
@@ -225,6 +273,7 @@ public sealed class EviscerateRotation : RotationBase {
         var gloryBySkill = player.TryGetHashComponent<GloryComponent>(out var gloryComponent)
             ? gloryComponent.GloryBySkillAddress : null;
         bool sandblastGloryFull = false;
+        bool sandblastGloryKnown = false;
         foreach (var pair in _skills) {
             pair.Value.Reset();
             if (string.IsNullOrWhiteSpace(pair.Key.Id) || pair.Key.Key == Keys.None || pair.Key.Key == Settings.Trigger)
@@ -236,7 +285,9 @@ public sealed class EviscerateRotation : RotationBase {
                 pair.Value.SnapShot(live, life);
                 if (pair.Key == Settings.Sandblast && gloryBySkill != null &&
                     gloryBySkill.TryGetValue(live.Address, out var gloryInfo) &&
-                    live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var maximumGlory)) {
+                    live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var maximumGlory) &&
+                    maximumGlory > 0 && float.IsFinite(gloryInfo.Glory) && gloryInfo.Glory >= 0) {
+                    sandblastGloryKnown = true;
                     sandblastGloryFull = EviscerateDecision.GloryIsFull(gloryInfo.Glory, maximumGlory);
                 }
             }
@@ -252,18 +303,30 @@ public sealed class EviscerateRotation : RotationBase {
         var engage = _skills[Settings.Engage];
         var eviscerate = _skills[Settings.Eviscerate];
 
+        bool iconConfirmationPending = false;
+        if (!sandblastGloryKnown && Settings.UseSandblastIconDetection && sandblast.CanUse() &&
+            sandblast.LastSendMS > 500 && actor.Action != ActionFlags.UsingAbility) {
+            _iconDetector.Poll(Environment.TickCount64, () => SampleSandblastIcon(game));
+            iconConfirmationPending = _iconDetector.Pending;
+            sandblastGloryFull = _iconDetector.Confirmed;
+        } else {
+            _iconDetector.Reset();
+        }
+
         var state = new EviscerateState(
             true, true, target != null,
-            actor.Action == ActionFlags.UsingAbility, hasFrenzy, hasWarcry,
+            actor.Action == ActionFlags.UsingAbility || iconConfirmationPending, hasFrenzy, hasWarcry,
             Settings.UseDash && target != null && Vector2.Distance(target.GridPos, player.GridPos) >= Settings.DashMinDistance &&
                 dash.CanUse() && dash.LastSendMS >= Math.Max(1, Settings.DashCooldownSeconds) * 1000L,
             warcry.CanUse() && warcry.LastSendMS > 1500,
             sandblastGloryFull && sandblast.CanUse() && sandblast.LastSendMS > 500,
-            engage.CanUse() && engage.LastSendMS > 250,
+            engage.CanUse() && engage.LastSendMS > 150,
             eviscerate.CanUse() && eviscerate.LastSendMS > 500);
 
         var action = EviscerateDecision.Choose(state);
-        _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, warcry={state.CanWarcry}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
+        if (action == EviscerateAction.Sandblast) _iconDetector.Reset();
+        _lastDecision = iconConfirmationPending ? "Confirming Sandblast icon" :
+            $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, warcry={state.CanWarcry}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         var skill = action switch {
             EviscerateAction.Dash => dash,
             EviscerateAction.Warcry => warcry,
