@@ -15,11 +15,14 @@ list. Whispers, Sandblast and Rending Dash must be selected manually. An
 unselected or unavailable skill is skipped. Use Whispers, not Infernal Cry:
 the buff check is specific to Whispers. Slicing Winds is not automated.
 
-Hold the trigger with the cursor near a hostile enemy. The rotation approaches
-with Rending Dash when enabled and sufficiently far away, refreshes Whispers,
-uses Sandblast against rare or unique enemies if available and not active, and
-alternates Engage without Frenzy charges with Eviscerate when charged. It waits
-while a skill is in use and adds a configurable cast delay. The game must be
+Hold the trigger to use Sandblast when its per-skill Glory reaches its reported
+maximum and the skill is ready, even without a target or while a Sand Disk is
+active. Sandblast is skipped if its current or maximum Glory is unavailable.
+These Glory readings still need live verification. Near a hostile enemy, the
+rotation approaches with Rending Dash when enabled and sufficiently far away,
+refreshes Whispers, and alternates Engage without Frenzy charges with
+Eviscerate when charged. It waits while a skill is in use; Engage has a shorter
+retry delay while other skills retain the configurable cast protection. The game must be
 foreground with chat and large panels closed. Release the trigger to stop.
 Disable automated Dash to reserve its cooldown for emergencies.
 

@@ -135,7 +135,7 @@ public sealed class EviscerateRotation : RotationBase {
             var skills = actor.ActorSkills.ToList();
             ImGui.TextUnformatted($"Player action: {actor.Action}; current skill: {actor.CurrentAction?.Skill?.Name ?? "none"}");
             ImGui.TextUnformatted("Skills in use: " + string.Join(", ", skills.Where(s => s.IsUsing).Select(s => s.Name)));
-            foreach (var setting in new[] { Settings.Engage, Settings.Eviscerate, Settings.Warcry }) {
+            foreach (var setting in new[] { Settings.Engage, Settings.Eviscerate, Settings.Warcry, Settings.Sandblast }) {
                 var matching = skills.Where(s => s.Name == setting.Id).ToList();
                 if (matching.Count == 0) {
                     ImGui.TextUnformatted($"{setting.Id}: not found");
@@ -143,6 +143,18 @@ public sealed class EviscerateRotation : RotationBase {
                 }
                 foreach (var skill in matching) {
                     ImGui.TextUnformatted($"{setting.Id}: bar={skill.IsOnSkillBar}, usable={skill.CanBeUsed}, weapon={skill.CanBeUsedWithWeapon}, using={skill.IsUsing}, mana={skill.Cost}, life={skill.LifeCost}, ES={skill.EsCost}");
+                    if (setting == Settings.Sandblast) {
+                        ImGui.TextUnformatted($"Sandblast: allowed={skill.AllowedToCast}, remaining uses={skill.RemainingUses}, cooldown={skill.IsOnCooldown}");
+                        if (player.TryGetHashComponent<GloryComponent>(out var gloryComponent) &&
+                            gloryComponent.GloryBySkillAddress.TryGetValue(skill.Address, out var gloryInfo)) {
+                            ImGui.TextUnformatted($"Glory: {gloryInfo.Glory}, raw={gloryInfo.GloryRaw}");
+                        } else {
+                            ImGui.TextUnformatted("Glory: no matching skill entry");
+                        }
+                        var gloryStats = skill.Stats.Where(s => s.Key.ToString().Contains("Glory", StringComparison.OrdinalIgnoreCase))
+                            .Select(s => $"{s.Key}={s.Value}");
+                        ImGui.TextUnformatted("Glory stats: " + string.Join(", ", gloryStats));
+                    }
                 }
             }
         }
@@ -175,6 +187,9 @@ public sealed class EviscerateRotation : RotationBase {
         }
 
         var actorSkills = actor.ActorSkills.ToList();
+        var gloryBySkill = player.TryGetHashComponent<GloryComponent>(out var gloryComponent)
+            ? gloryComponent.GloryBySkillAddress : null;
+        bool sandblastGloryFull = false;
         foreach (var pair in _skills) {
             pair.Value.Reset();
             if (string.IsNullOrWhiteSpace(pair.Key.Id) || pair.Key.Key == Keys.None || pair.Key.Key == Settings.Trigger)
@@ -182,14 +197,20 @@ public sealed class EviscerateRotation : RotationBase {
             var live = actorSkills.FirstOrDefault(s => s.Name == pair.Key.Id && s.IsOnSkillBar &&
                 s.CanBeUsed && s.CanBeUsedWithWeapon && s.Cost <= life.CurMana &&
                 (s.LifeCost <= 0 || s.LifeCost < life.CurHP) && s.EsCost <= life.CurES);
-            if (live != null) pair.Value.SnapShot(live, life);
+            if (live != null) {
+                pair.Value.SnapShot(live, life);
+                if (pair.Key == Settings.Sandblast && gloryBySkill != null &&
+                    gloryBySkill.TryGetValue(live.Address, out var gloryInfo) &&
+                    live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var maximumGlory)) {
+                    sandblastGloryFull = EviscerateDecision.GloryIsFull(gloryInfo.Glory, maximumGlory);
+                }
+            }
         }
 
         var target = FindTarget();
         var buffs = player.Buffs;
         bool hasFrenzy = buffs.Any(b => b.Name == "frenzy_charge");
         bool hasWarcry = buffs.Any(b => b.Name == "warcry_physical_dark_whispers");
-        bool hasSandblast = buffs.Any(b => b.Name == "sand_vortex");
         var dash = _skills[Settings.Dash];
         var warcry = _skills[Settings.Warcry];
         var sandblast = _skills[Settings.Sandblast];
@@ -197,17 +218,17 @@ public sealed class EviscerateRotation : RotationBase {
         var eviscerate = _skills[Settings.Eviscerate];
 
         var state = new EviscerateState(
-            true, true, target != null, target != null && target.Rarity >= MonsterRarity.Rare,
-            actor.Action == ActionFlags.UsingAbility, hasFrenzy, hasWarcry, hasSandblast,
+            true, true, target != null,
+            actor.Action == ActionFlags.UsingAbility, hasFrenzy, hasWarcry,
             Settings.UseDash && target != null && Vector2.Distance(target.GridPos, player.GridPos) >= Settings.DashMinDistance &&
                 dash.CanUse() && dash.LastSendMS >= Math.Max(1, Settings.DashCooldownSeconds) * 1000L,
             warcry.CanUse() && warcry.LastSendMS > 1500,
-            sandblast.CanUse() && sandblast.LastSendMS > 1500,
-            engage.CanUse() && engage.LastSendMS > 500,
+            sandblastGloryFull && sandblast.CanUse() && sandblast.LastSendMS > 500,
+            engage.CanUse() && engage.LastSendMS > 250,
             eviscerate.CanUse() && eviscerate.LastSendMS > 500);
 
         var action = EviscerateDecision.Choose(state);
-        _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, warcry={state.CanWarcry}";
+        _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, warcry={state.CanWarcry}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         var skill = action switch {
             EviscerateAction.Dash => dash,
             EviscerateAction.Warcry => warcry,
@@ -222,6 +243,6 @@ public sealed class EviscerateRotation : RotationBase {
             DBug.Monitor("Eviscerate", "Next", action.ToString());
         }
         return skill == null ? null : new RotationAction(skill, action.ToString(),
-            Math.Max(100, skill.CastTimeMS) + Math.Clamp(Settings.ExtraCastLockoutMs, 100, 1500));
+            EviscerateDecision.LockoutMs(action, skill.CastTimeMS, Settings.ExtraCastLockoutMs));
     }
 }
