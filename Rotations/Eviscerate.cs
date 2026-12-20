@@ -42,6 +42,8 @@ public sealed class EviscerateRotation : RotationBase {
     private readonly SandblastIconDetector _iconDetector = new();
     private string _lastDecision = "Waiting for trigger";
     private string _iconStatus = "Not sampled";
+    private string _iconMetrics = "";
+    private long _iconSampleAt;
 
     private sealed class Skill : RotationSkillBase {
         private readonly SkillSetting _settings;
@@ -140,8 +142,11 @@ public sealed class EviscerateRotation : RotationBase {
             var trigger = (GetAsyncKeyState((int)Settings.Trigger) & 0x8000) != 0;
             ImGui.TextUnformatted($"Trigger: {trigger}   Game focused: {game.Window?.IsForeground() == true}");
             ImGui.TextUnformatted($"Last decision: {_lastDecision}");
-            if (Settings.UseSandblastIconDetection)
+            if (Settings.UseSandblastIconDetection) {
                 ImGui.TextUnformatted($"Sandblast icon: {_iconStatus}");
+                if (_iconSampleAt != 0)
+                    ImGui.TextUnformatted($"Last icon sample: {Environment.TickCount64 - _iconSampleAt} ms ago; {_iconMetrics}");
+            }
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
             var buffs = player.Buffs
@@ -242,9 +247,11 @@ public sealed class EviscerateRotation : RotationBase {
             using var bitmap = new System.Drawing.Bitmap(width, height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             using var graphics = System.Drawing.Graphics.FromImage(bitmap);
             graphics.CopyFromScreen(position.X, position.Y, 0, 0, new System.Drawing.Size(width, height));
-            bool full = SandblastIconDetector.IsFull(width, height, bitmap.GetPixel);
-            SetIconStatus(full ? "Full-looking icon" : "Not full or icon obscured");
-            return full;
+            var measurement = SandblastIconDetector.Measure(width, height, bitmap.GetPixel);
+            _iconSampleAt = Environment.TickCount64;
+            _iconMetrics = $"rect={x},{y},{width},{height}; top={measurement.Top:F2}, bottom={measurement.Bottom:F2}, left={measurement.Left:F2}, dark={measurement.Dark:F2}";
+            SetIconStatus(measurement.IsFull ? "Full-looking icon" : "Not full or icon obscured");
+            return measurement.IsFull;
         } catch (System.Runtime.InteropServices.ExternalException ex) {
             SetIconStatus($"Screen read failed: {ex.Message}", true);
             return false;
@@ -305,10 +312,10 @@ public sealed class EviscerateRotation : RotationBase {
 
         bool iconConfirmationPending = false;
         if (!sandblastGloryKnown && Settings.UseSandblastIconDetection && sandblast.CanUse() &&
-            sandblast.LastSendMS > 500 && actor.Action != ActionFlags.UsingAbility) {
-            _iconDetector.Poll(Environment.TickCount64, () => SampleSandblastIcon(game));
-            iconConfirmationPending = _iconDetector.Pending;
-            sandblastGloryFull = _iconDetector.Confirmed;
+            sandblast.LastSendMS > 500) {
+            bool sampled = _iconDetector.Poll(Environment.TickCount64, () => SampleSandblastIcon(game));
+            iconConfirmationPending = _iconDetector.Pending || (_iconDetector.Confirmed && !sampled);
+            sandblastGloryFull = _iconDetector.Confirmed && sampled;
         } else {
             _iconDetector.Reset();
         }

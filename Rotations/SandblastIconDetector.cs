@@ -3,6 +3,10 @@ using System.Drawing;
 namespace SkillFlow;
 
 internal sealed class SandblastIconDetector {
+    internal readonly record struct Measurements(double Top, double Bottom, double Left, double Dark) {
+        public bool IsFull => Top >= 0.90 && Bottom >= 0.20 && Left >= 0.20 && Dark >= 0.15;
+    }
+
     private long _nextSample;
     private int _fullSamples;
 
@@ -14,18 +18,23 @@ internal sealed class SandblastIconDetector {
         _fullSamples = 0;
     }
 
-    public void Poll(long now, Func<bool> sample) {
-        if (now < _nextSample) return;
+    public bool Poll(long now, Func<bool> sample) {
+        if (now < _nextSample) return false;
         _nextSample = now + 100;
         _fullSamples = sample() ? Math.Min(_fullSamples + 1, 2) : 0;
+        return true;
     }
 
-    public static bool IsFull(int width, int height, Func<int, int, Color> pixel) {
-        if (width < 24 || height < 24) return false;
-        return Fraction(width, height, pixel, 0.30, 0.035, 0.49, 0.065, IsGold) >= 0.90 &&
-            Fraction(width, height, pixel, 0.12, 0.89, 0.45, 0.99, IsGold) >= 0.20 &&
-            Fraction(width, height, pixel, 0.03, 0.18, 0.12, 0.70, IsGold) >= 0.20 &&
-            Fraction(width, height, pixel, 0.18, 0.30, 0.42, 0.70, IsDark) >= 0.15;
+    public static bool IsFull(int width, int height, Func<int, int, Color> pixel) =>
+        Measure(width, height, pixel).IsFull;
+
+    public static Measurements Measure(int width, int height, Func<int, int, Color> pixel) {
+        if (width < 24 || height < 24) return default;
+        return new Measurements(
+            Fraction(width, height, pixel, 0.30, 0.035, 0.49, 0.065, IsGold),
+            Fraction(width, height, pixel, 0.12, 0.89, 0.45, 0.99, IsGold),
+            Fraction(width, height, pixel, 0.03, 0.18, 0.12, 0.70, IsGold),
+            Fraction(width, height, pixel, 0.18, 0.30, 0.42, 0.70, IsDark));
     }
 
     private static bool IsGold(Color c) =>

@@ -54,9 +54,9 @@ if (SandblastIconDetector.IsFull(40, 40, (_, _) => Color.Gold))
 if (SandblastIconDetector.IsFull(12, 12, (_, _) => Color.Gold))
     throw new Exception("An icon too small to inspect must not be treated as full.");
 var confirmation = new SandblastIconDetector();
-confirmation.Poll(1000, () => true);
+if (!confirmation.Poll(1000, () => true)) throw new Exception("The first icon sample should be taken.");
 if (!confirmation.Pending || confirmation.Confirmed) throw new Exception("One positive icon sample must wait for confirmation.");
-confirmation.Poll(1099, () => true);
+if (confirmation.Poll(1099, () => true)) throw new Exception("A stale icon sample must not authorize Sandblast.");
 if (!confirmation.Pending || confirmation.Confirmed) throw new Exception("Icon samples must be at least 100ms apart.");
 confirmation.Poll(1100, () => false);
 if (confirmation.Pending || confirmation.Confirmed) throw new Exception("A negative icon sample must reset confirmation.");
