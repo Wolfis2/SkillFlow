@@ -1,4 +1,4 @@
-﻿using ImGuiNET;
+﻿using Hexa.NET.ImGui;
 using System;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
@@ -51,7 +51,8 @@ public static partial class DXT
             ImGui.OpenPopup($"##{unique_id}POPUP");
         }
         public static void Open(string unique_id) {
-            var viewportCenter = ImGui.GetMainViewport().GetCenter();
+            var viewport = ImGui.GetMainViewport();
+            var viewportCenter = viewport.Pos + viewport.Size * 0.5f;
             var snappedCenter = new SVector2(
                 MathF.Floor(viewportCenter.X),
                 MathF.Floor(viewportCenter.Y)
@@ -85,9 +86,9 @@ public static partial class DXT
                 options.Size.X - options.PanelPadding.Right - options.PanelPadding.Left,
                 options.Size.Y - options.TitleBarHeight - options.PanelPadding.Top - options.PanelPadding.Bottom
             );
-            drawList.AddRectFilled(winPos, winPos + options.Size, options.BackgroundColor.ToImGui(), 0);
+            drawList.AddRectFilled(winPos, winPos + options.Size, options.BackgroundColor.ToImGui());
             drawList.AddRectFilled(panelPos, panelPos + panelSize, options.PanelColor.ToImGui(), 0.0f);
-            drawList.AddRect(panelPos, panelPos + panelSize, options.PanelBorderColor.ToImGui(), 0.0f, ImDrawFlags.None, 1.0f);
+            drawList.AddRect(panelPos, panelPos + panelSize, options.PanelBorderColor.ToImGui());
             if (!string.IsNullOrEmpty(options.Title))
             {
                 drawList.AddText(winPos + new SVector2(2, 0), options.TitleTextColor.ToImGui(), options.Title);

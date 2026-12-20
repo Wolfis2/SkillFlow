@@ -3,7 +3,7 @@ using DieselExileTools.ExileCore2;
 using ExileCore2;
 using ExileCore2.Shared;
 using ExileCore2.Shared.Interfaces;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using Newtonsoft.Json.Linq;
 using System.IO.Compression;
 using System.Security.Cryptography;

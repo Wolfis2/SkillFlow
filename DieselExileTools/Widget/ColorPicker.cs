@@ -1,6 +1,6 @@
 ﻿using DieselExileTools.Common;
 using DieselExileTools.Common.Structs;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using System.Text.RegularExpressions;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
@@ -421,7 +421,7 @@ public static partial class DXT
                 }
                 if (ImGui.GetIO().KeyCtrl && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
                 {
-                    string clipboard = ImGui.GetClipboardText() ?? "";
+                    string clipboard = ImGui.GetClipboardTextS() ?? "";
                     var matches = Regex.Matches(clipboard, @"\b([0-9]{1,3})\b");
                     var parts = matches.Cast<Match>()
                         .Select(m => m.Value)
@@ -471,7 +471,7 @@ public static partial class DXT
                 }
                 if (ImGui.GetIO().KeyCtrl && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
                 {
-                    string clipboard = ImGui.GetClipboardText() ?? "";
+                    string clipboard = ImGui.GetClipboardTextS() ?? "";
                     string hex = clipboard.Replace("#", "");
                     bool valid = (hex.Length == 6 || hex.Length == 8) && hex.All(c =>
                         c >= '0' && c <= '9' ||

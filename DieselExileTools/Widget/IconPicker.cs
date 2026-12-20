@@ -1,4 +1,4 @@
-﻿using ImGuiNET;
+﻿using Hexa.NET.ImGui;
 using DieselExileTools.Common;
 using DieselExileTools.Common.Structs;
 using SVector2 = System.Numerics.Vector2;
@@ -65,7 +65,7 @@ public static partial class DXT
                         }
                         if (ImGui.IsItemHovered()) drawList.AddRectFilled(buttonPos, buttonPos + iconAtlas.IconSize, options.HoveredIconColor.ToImGui());
 
-                        drawList.AddImage(iconAtlas.TextureId, buttonPos, buttonPos + iconAtlas.IconSize, uv0, uv1, options.IconColor.ToImGui());
+                        drawList.AddImage(DXT.TexRef(iconAtlas.TextureId), buttonPos, buttonPos + iconAtlas.IconSize, uv0, uv1, options.IconColor.ToImGui());
                     }
                 }
 

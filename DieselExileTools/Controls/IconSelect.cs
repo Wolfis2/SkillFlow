@@ -1,4 +1,4 @@
-﻿using ImGuiNET;
+﻿using Hexa.NET.ImGui;
 using DieselExileTools.Common;
 using SVector2 = System.Numerics.Vector2;
 using SColor = System.Drawing.Color;
@@ -54,7 +54,7 @@ public static partial class DXT
             }
 
             var (uv0, uv1) = iconAtlas.GetIconUVs(selectedIndex);
-            drawList.AddImage(iconAtlas.TextureId, pos, pos + new SVector2(width, height), uv0, uv1, options.IconColor.ToImGui());
+            drawList.AddImage(DXT.TexRef(iconAtlas.TextureId), pos, pos + new SVector2(width, height), uv0, uv1, options.IconColor.ToImGui());
 
             if (options.BorderColor != null) drawList.AddRect(pos, pos + new SVector2(width, height), options.BorderColor.Value.ToImGui());
             if (options.InnerGlowColor != null) drawList.AddRect(pos + new SVector2(1, 1), pos + new SVector2(width - 1, height - 1), options.InnerGlowColor.Value.ToImGui());

@@ -6,7 +6,7 @@ using ExileCore2.PoEMemory.MemoryObjects;
 using ExileCore2.Shared.Enums;
 using ExileCore2.Shared.Helpers;
 using ExileCore2.Shared.Interfaces;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using Microsoft.VisualBasic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;

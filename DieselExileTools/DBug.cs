@@ -1,5 +1,5 @@
 ﻿using DieselExileTools.Common;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using System.Runtime.CompilerServices;
 using System.Text;
 using static DieselExileTools.Common.DXTC;

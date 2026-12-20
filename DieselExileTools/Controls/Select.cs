@@ -3,7 +3,7 @@ using DieselExileTools.Common.Structs;
 
 namespace DieselExileTools.ExileCore2;
 
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
 using SVector4 = System.Numerics.Vector4;
@@ -64,7 +64,7 @@ public static partial class DXT {
             var textPos = new SVector2(0, 0);
             if (!string.IsNullOrEmpty(selectedText)) {
                 textSize = ImGui.CalcTextSize(selectedText);
-                var textOffset = ImGui.GetFont().GetDebugName() == "unifont.otf, 16px" ? 2 : 0;
+                var textOffset = ImGui.GetFont().GetDebugNameS() == "unifont.otf, 16px" ? 2 : 0;
                 textPos = controlRect.TopLeft + new SVector2(
                     buttonPadding.Left,
                     (float)Math.Ceiling((controlRect.Height - textSize.Y) / 2) - textOffset

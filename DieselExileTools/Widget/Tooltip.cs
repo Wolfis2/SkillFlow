@@ -1,4 +1,4 @@
-﻿using ImGuiNET;
+﻿using Hexa.NET.ImGui;
 using SColor = System.Drawing.Color;
 using SVector2 = System.Numerics.Vector2;
 using DieselExileTools.Common;
@@ -149,7 +149,7 @@ public static partial class DXT {
 
             // Draw background and border
             drawList.AddRectFilled(pos, pos + size, options.BackgroundColor.ToImGui());
-            drawList.AddRect(pos, pos + size, options.BorderColor.ToImGui(), 0f, ImDrawFlags.None, 1f);
+            drawList.AddRect(pos, pos + size, options.BorderColor.ToImGui());
 
             // Draw each line
             var textPos = pos + new SVector2(options.Padding.Left, options.Padding.Top);

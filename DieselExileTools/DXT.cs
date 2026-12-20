@@ -1,11 +1,17 @@
 ﻿using ExileCore2;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using SVector2 = System.Numerics.Vector2;
 using ExileGraphics = ExileCore2.Graphics;
 
 namespace DieselExileTools.ExileCore2;
 
 public static partial class DXT {
+    public static ImTextureRef TexRef(nint textureId) {
+        var texture = default(ImTextureRef);
+        texture.TexID = (ImTextureID)textureId;
+        return texture;
+    }
+
     public static String PluginName { get; private set; } = "place_holder";
     public static String PluginDirectory { get; private set; } = "place_holder";
 

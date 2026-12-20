@@ -2,7 +2,7 @@
 using DieselExileTools.ExileCore2;
 using ExileCore2;
 using ExileCore2.Shared;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using System.Numerics;
 using System.Reflection;
 using static DieselExileTools.ExileCore2.DXT;
