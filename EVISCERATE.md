@@ -19,6 +19,12 @@ Cry can be enabled independently; the build guide recommends replacing
 Whispers with Infernal Cry at higher investment. Slicing Winds is not
 automated.
 
+By default, Whispers is used only when the selected target is rare or unique
+(including bosses classified as unique). Enable **Use Whispers on normal and
+magic enemies** to use it on all recognized target rarities. Infernal Cry is
+disabled by default for new settings, but an existing enabled setting is
+preserved.
+
 Infernal Cry is prioritized before other skills when a rare or unique enemy,
 or at least three enemies, are near the player and a target is selected. Its
 base radius is 4 metres; the default 40-grid-unit range is an estimate and can
@@ -49,7 +55,11 @@ Glory component has no matching reading. It samples only the icon while the
 trigger is held and the game is foreground; images are held in memory and never
 saved. This fallback is experimental: an obscured icon, display changes, or
 other visual effects can prevent or misidentify detection. Test it carefully
-and disable it if it behaves unexpectedly. Near a hostile enemy, the
+and disable it if it behaves unexpectedly. Attacks continue while waiting for
+the second icon sample by default; this can delay Sandblast until a later safe
+opportunity. Once confirmed, the rotation waits for a fresh sample before
+casting. Enable **Pause attacks while confirming Sandblast** to wait after the
+first positive sample instead. Near a hostile enemy, the
 rotation approaches with Rending Dash when enabled and sufficiently far away,
 refreshes enabled warcries, and alternates Engage without Frenzy charges with
 Eviscerate when charged. It waits while a skill is in use; Engage has a shorter

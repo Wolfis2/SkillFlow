@@ -6,11 +6,12 @@ internal readonly record struct EviscerateState(
     bool Trigger, bool Safe, bool Target, bool SkillInUse,
     bool HasFrenzy, bool HasWarcry,
     bool CanDash, bool CanWarcry, bool CanSandblast, bool CanEngage, bool CanEviscerate,
-    bool CanInfernalCry = false);
+    bool CanInfernalCry = false, bool IconConfirmationPending = false, bool PauseForIcon = false);
 
 internal static class EviscerateDecision {
     public static EviscerateAction Choose(EviscerateState s) {
-        if (!s.Trigger || !s.Safe || s.SkillInUse) return EviscerateAction.None;
+        if (!s.Trigger || !s.Safe || s.SkillInUse || (s.IconConfirmationPending && s.PauseForIcon))
+            return EviscerateAction.None;
         if (s.Target && s.CanInfernalCry) return EviscerateAction.InfernalCry;
         if (s.CanSandblast) return EviscerateAction.Sandblast;
         if (!s.Target) return EviscerateAction.None;
@@ -29,6 +30,9 @@ internal static class EviscerateDecision {
 
     public static bool GloryIsFull(float glory, int maximum) =>
         maximum > 0 && glory >= maximum;
+
+    public static bool WhispersTargetAllowed(bool rareOrUnique, bool normalOrMagic, bool allowNormalMagic) =>
+        rareOrUnique || (allowNormalMagic && normalOrMagic);
 
     public static bool InfernalCryReady(bool enabled, bool target, bool skillReady, int nearby,
         bool rareOrUniqueNearby, long elapsedMs, int attacksSinceCry, int estimatedAttacks, int intervalSeconds) =>

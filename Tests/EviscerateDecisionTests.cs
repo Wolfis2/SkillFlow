@@ -27,6 +27,23 @@ Check("ready Sandblast without target", ready with {
 }, EviscerateAction.Sandblast);
 Check("unavailable Sandblast does not block attacks", ready, EviscerateAction.Engage);
 Check("warcry missing", ready with { HasWarcry = false }, EviscerateAction.Warcry);
+if (!EviscerateDecision.WhispersTargetAllowed(true, false, false) ||
+    EviscerateDecision.WhispersTargetAllowed(false, true, false) ||
+    !EviscerateDecision.WhispersTargetAllowed(false, true, true) ||
+    EviscerateDecision.WhispersTargetAllowed(false, false, true))
+    throw new Exception("Whispers must default to rare/unique targets, with optional normal/magic targets.");
+Check("trash skips Whispers", ready with {
+    HasWarcry = false,
+    CanWarcry = EviscerateDecision.WhispersTargetAllowed(false, true, false)
+}, EviscerateAction.Engage);
+Check("rare uses Whispers", ready with {
+    HasWarcry = false,
+    CanWarcry = EviscerateDecision.WhispersTargetAllowed(true, false, false)
+}, EviscerateAction.Warcry);
+Check("trash can optionally use Whispers", ready with {
+    HasWarcry = false,
+    CanWarcry = EviscerateDecision.WhispersTargetAllowed(false, true, true)
+}, EviscerateAction.Warcry);
 Check("approach", ready with { CanDash = true }, EviscerateAction.Dash);
 Check("do not interrupt skills", ready with { SkillInUse = true, CanDash = true }, EviscerateAction.None);
 Check("trigger released", ready with { Trigger = false }, EviscerateAction.None);
@@ -115,8 +132,20 @@ if (!confirmation.Pending || confirmation.Confirmed) throw new Exception("Icon s
 confirmation.Poll(1100, () => false);
 if (confirmation.Pending || confirmation.Confirmed) throw new Exception("A negative icon sample must reset confirmation.");
 confirmation.Poll(1200, () => true);
+Check("attacks continue during icon confirmation", ready with {
+    IconConfirmationPending = confirmation.Pending
+}, EviscerateAction.Engage);
+Check("icon confirmation can optionally pause attacks", ready with {
+    IconConfirmationPending = confirmation.Pending, PauseForIcon = true
+}, EviscerateAction.None);
 confirmation.Poll(1300, () => true);
 if (!confirmation.Confirmed) throw new Exception("Two positive icon samples should confirm a full icon.");
+Check("confirmed icon waits for a fresh safe sample", ready with {
+    IconConfirmationPending = true, PauseForIcon = confirmation.Confirmed
+}, EviscerateAction.None);
+Check("confirmed Sandblast still takes priority", ready with {
+    CanSandblast = confirmation.Confirmed
+}, EviscerateAction.Sandblast);
 confirmation.Reset();
 if (confirmation.Pending || confirmation.Confirmed) throw new Exception("Releasing the trigger must reset icon confirmation.");
 Console.WriteLine("All Eviscerate decision tests passed.");

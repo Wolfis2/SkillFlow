@@ -31,7 +31,8 @@ public sealed class EviscerateRotation : RotationBase {
         public SkillSetting Dash = new() { Key = Keys.Y };
         public bool UseDash = true;
         public bool UseWhispers = true;
-        public bool UseInfernalCry = true;
+        public bool WhispersOnNormalMagic = false;
+        public bool UseInfernalCry = false;
         public int InfernalCryRange = 40;
         public int InfernalCryEstimatedAttacks = 2;
         public int InfernalCryIntervalSeconds = 8;
@@ -43,6 +44,7 @@ public sealed class EviscerateRotation : RotationBase {
         public int RandomDelayMaxMs = 10;
         public bool ShowDiagnostics = false;
         public bool UseSandblastIconDetection = false;
+        public bool PauseForSandblastConfirmation = false;
     }
 
     public RotationSettings Settings = new();
@@ -81,6 +83,7 @@ public sealed class EviscerateRotation : RotationBase {
         DrawSkill("Rending Dash", Settings.Dash);
         ImGui.Checkbox("Use Rending Dash to approach", ref Settings.UseDash);
         ImGui.Checkbox("Use Whispers of the Damned", ref Settings.UseWhispers);
+        ImGui.Checkbox("Use Whispers on normal and magic enemies", ref Settings.WhispersOnNormalMagic);
         ImGui.Checkbox("Use Infernal Cry", ref Settings.UseInfernalCry);
         ImGui.SliderInt("Infernal Cry range (grid units)", ref Settings.InfernalCryRange, 10, 100);
         ImGui.SliderInt("Infernal Cry estimated empowered attacks", ref Settings.InfernalCryEstimatedAttacks, 1, 20);
@@ -89,6 +92,8 @@ public sealed class EviscerateRotation : RotationBase {
         ImGui.Checkbox("Show Eviscerate diagnostics", ref Settings.ShowDiagnostics);
         ImGui.Checkbox("Experimental: detect Sandblast Glory from its icon", ref Settings.UseSandblastIconDetection);
         ImGui.TextWrapped("Samples the visible Sandblast icon in memory only. Obscured icons or display settings may prevent detection.");
+        ImGui.Checkbox("Pause attacks while confirming Sandblast", ref Settings.PauseForSandblastConfirmation);
+        ImGui.TextWrapped("Continuing attacks may delay Sandblast confirmation until the next safe opportunity.");
         ImGui.SliderInt("Dash minimum distance", ref Settings.DashMinDistance, 10, 100);
         ImGui.SliderInt("Dash minimum interval (seconds)", ref Settings.DashCooldownSeconds, 1, 30);
         ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
@@ -344,6 +349,10 @@ public sealed class EviscerateRotation : RotationBase {
         var buffs = player.Buffs;
         bool hasFrenzy = buffs.Any(b => b.Name == "frenzy_charge");
         bool hasWarcry = buffs.Any(b => b.Name == "warcry_physical_dark_whispers");
+        bool whispersTarget = target != null && EviscerateDecision.WhispersTargetAllowed(
+            target.Rarity is MonsterRarity.Rare or MonsterRarity.Unique,
+            target.Rarity is MonsterRarity.White or MonsterRarity.Magic,
+            Settings.WhispersOnNormalMagic);
         var dash = _skills[Settings.Dash];
         var warcry = _skills[Settings.Warcry];
         var infernalCry = _skills[Settings.InfernalCry];
@@ -374,18 +383,18 @@ public sealed class EviscerateRotation : RotationBase {
 
         var state = new EviscerateState(
             true, true, target != null,
-            actor.Action == ActionFlags.UsingAbility || iconConfirmationPending, hasFrenzy, hasWarcry,
+            actor.Action == ActionFlags.UsingAbility, hasFrenzy, hasWarcry,
             Settings.UseDash && target != null && Vector2.Distance(target.GridPos, player.GridPos) >= Settings.DashMinDistance &&
                 dash.CanUse() && dash.LastSendMS >= Math.Max(1, Settings.DashCooldownSeconds) * 1000L,
-            Settings.UseWhispers && warcry.CanUse() && warcry.LastSendMS > 1500,
+            Settings.UseWhispers && whispersTarget && warcry.CanUse() && warcry.LastSendMS > 1500,
             sandblastGloryFull && sandblast.CanUse() && sandblast.LastSendMS > 500,
             engage.CanUse() && engage.LastSendMS > 150,
             eviscerate.CanUse() && eviscerate.LastSendMS > 500,
-            infernalReady);
+            infernalReady, iconConfirmationPending, Settings.PauseForSandblastConfirmation || _iconDetector.Confirmed);
 
         var action = EviscerateDecision.Choose(state);
         if (action == EviscerateAction.Sandblast) _iconDetector.Reset();
-        _lastDecision = iconConfirmationPending ? "Confirming Sandblast icon" :
+        _lastDecision = iconConfirmationPending && action == EviscerateAction.None ? "Confirming Sandblast icon" :
             $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         var skill = action switch {
             EviscerateAction.Dash => dash,
