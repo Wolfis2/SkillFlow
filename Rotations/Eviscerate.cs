@@ -145,13 +145,19 @@ public sealed class EviscerateRotation : RotationBase {
                     ImGui.TextUnformatted($"{setting.Id}: bar={skill.IsOnSkillBar}, usable={skill.CanBeUsed}, weapon={skill.CanBeUsedWithWeapon}, using={skill.IsUsing}, mana={skill.Cost}, life={skill.LifeCost}, ES={skill.EsCost}");
                     if (setting == Settings.Sandblast) {
                         ImGui.TextUnformatted($"Sandblast: allowed={skill.AllowedToCast}, remaining uses={skill.RemainingUses}, cooldown={skill.IsOnCooldown}");
-                        if (player.TryGetHashComponent<GloryComponent>(out var gloryComponent) &&
-                            gloryComponent.GloryBySkillAddress.TryGetValue(skill.Address, out var gloryInfo)) {
-                            ImGui.TextUnformatted($"Glory: {gloryInfo.Glory}, raw={gloryInfo.GloryRaw}");
+                        ImGui.TextUnformatted($"Sandblast skill: address=0x{skill.Address:X}, id={skill.Id}/{skill.Id2}");
+                        if (player.TryGetHashComponent<GloryComponent>(out var gloryComponent)) {
+                            var entries = gloryComponent.GloryBySkillAddress;
+                            ImGui.TextUnformatted($"Glory component: {entries.Count} entries");
+                            foreach (var entry in entries) {
+                                var info = entry.Value;
+                                ImGui.TextUnformatted($"Glory entry: key=0x{entry.Key:X}, skill=0x{info.SkillAddress:X}, id={info.SkillId}/{info.SkillId2}, value={info.Glory}, raw={info.GloryRaw}");
+                            }
                         } else {
-                            ImGui.TextUnformatted("Glory: no matching skill entry");
+                            ImGui.TextUnformatted("Glory component: not found on player");
                         }
-                        var gloryStats = skill.Stats.Where(s => s.Key.ToString().Contains("Glory", StringComparison.OrdinalIgnoreCase))
+                        var gloryStats = skill.Stats.Where(s => s.Key == GameStat.VirtualMaximumAmountOfGlory ||
+                                s.Key == GameStat.VirtualAmountOfGloryRequired || s.Key == GameStat.ActiveSkillRequiresXGlory)
                             .Select(s => $"{s.Key}={s.Value}");
                         ImGui.TextUnformatted("Glory stats: " + string.Join(", ", gloryStats));
                     }
