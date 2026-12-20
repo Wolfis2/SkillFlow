@@ -33,10 +33,12 @@ public sealed class EviscerateRotation : RotationBase {
         public int DashCooldownSeconds = 5;
         public int TargetRadius = 20;
         public int ExtraCastLockoutMs = 300;
+        public bool ShowDiagnostics = false;
     }
 
     public RotationSettings Settings = new();
     private readonly Dictionary<SkillSetting, Skill> _skills = new();
+    private string _lastDecision = "Waiting for trigger";
 
     private sealed class Skill : RotationSkillBase {
         private readonly SkillSetting _settings;
@@ -61,6 +63,7 @@ public sealed class EviscerateRotation : RotationBase {
         DrawSkill("Sandblast", Settings.Sandblast);
         DrawSkill("Rending Dash", Settings.Dash);
         ImGui.Checkbox("Use Rending Dash to approach", ref Settings.UseDash);
+        ImGui.Checkbox("Show Eviscerate diagnostics", ref Settings.ShowDiagnostics);
         ImGui.SliderInt("Dash minimum distance", ref Settings.DashMinDistance, 10, 100);
         ImGui.SliderInt("Dash minimum interval (seconds)", ref Settings.DashCooldownSeconds, 1, 30);
         ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
@@ -110,7 +113,46 @@ public sealed class EviscerateRotation : RotationBase {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int key);
 
-    public override void Render() { }
+    public override void Render() {
+        if (!Settings.ShowDiagnostics) return;
+        var game = GameController;
+        var player = game?.Player;
+        if (player == null || !player.IsValid || !player.TryGetComponent<Actor>(out var actor)) return;
+
+        if (ImGui.Begin("Eviscerate diagnostics", ref Settings.ShowDiagnostics, ImGuiWindowFlags.AlwaysAutoResize)) {
+            var trigger = (GetAsyncKeyState((int)Settings.Trigger) & 0x8000) != 0;
+            ImGui.TextUnformatted($"Trigger: {trigger}   Game focused: {game.Window?.IsForeground() == true}");
+            ImGui.TextUnformatted($"Last decision: {_lastDecision}");
+            var target = FindTarget();
+            ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
+            var buffs = player.Buffs.Select(b => $"{b.Name} ({b.BuffCharges})").ToArray();
+            ImGui.TextUnformatted("Buffs: " + (buffs.Length == 0 ? "(none)" : string.Join(", ", buffs)));
+            var skills = actor.ActorSkills.ToList();
+            ImGui.TextUnformatted("Skills in use: " + string.Join(", ", skills.Where(s => s.IsUsing).Select(s => s.Name)));
+            foreach (var setting in new[] { Settings.Engage, Settings.Eviscerate, Settings.Warcry }) {
+                var matching = skills.Where(s => s.Name == setting.Id).ToList();
+                if (matching.Count == 0) {
+                    ImGui.TextUnformatted($"{setting.Id}: not found");
+                    continue;
+                }
+                foreach (var skill in matching) {
+                    ImGui.TextUnformatted($"{setting.Id}: bar={skill.IsOnSkillBar}, usable={skill.CanBeUsed}, weapon={skill.CanBeUsedWithWeapon}, using={skill.IsUsing}, mana={skill.Cost}, life={skill.LifeCost}, ES={skill.EsCost}");
+                }
+            }
+        }
+        ImGui.End();
+    }
+
+    private Entity? FindTarget() {
+        var game = GameController;
+        var serverData = game?.IngameState?.ServerData;
+        if (game == null || serverData == null) return null;
+        var cursor = serverData.WorldMousePosition.WorldToGrid();
+        return game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster &&
+                !e.IsDead && !e.IsHidden && e.IsHostile && Vector2.Distance(e.GridPos, cursor) <= Settings.TargetRadius)
+            .OrderByDescending(e => e.TryGetComponent<Targetable>(out var t) && t.isTargeted)
+            .ThenBy(e => Vector2.Distance(e.GridPos, cursor)).FirstOrDefault();
+    }
 
     public override RotationAction GetNextAction() {
         if ((GetAsyncKeyState((int)Settings.Trigger) & 0x8000) == 0) return null;
@@ -121,8 +163,10 @@ public sealed class EviscerateRotation : RotationBase {
             ui.ChatTitlePanel.IsVisible || ui.OpenLeftPanel.IsVisible || ui.OpenRightPanel.IsVisible ||
             ui.LargePanels.Any(p => p.IsVisible) || ui.FullscreenPanels.Any(p => p.IsVisible) ||
             player == null || !player.IsValid ||
-            !player.TryGetComponent<Actor>(out var actor) || !player.TryGetComponent<Life>(out var life))
+            !player.TryGetComponent<Actor>(out var actor) || !player.TryGetComponent<Life>(out var life)) {
+            _lastDecision = "Game not focused, a panel is open, or player data unavailable";
             return null;
+        }
 
         var actorSkills = actor.ActorSkills.ToList();
         foreach (var pair in _skills) {
@@ -135,11 +179,7 @@ public sealed class EviscerateRotation : RotationBase {
             if (live != null) pair.Value.SnapShot(live, life);
         }
 
-        var cursor = game.IngameState.ServerData.WorldMousePosition.WorldToGrid();
-        var target = game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster &&
-                !e.IsDead && !e.IsHidden && e.IsHostile && Vector2.Distance(e.GridPos, cursor) <= Settings.TargetRadius)
-            .OrderByDescending(e => e.TryGetComponent<Targetable>(out var t) && t.isTargeted)
-            .ThenBy(e => Vector2.Distance(e.GridPos, cursor)).FirstOrDefault();
+        var target = FindTarget();
         var buffs = player.Buffs;
         bool hasFrenzy = buffs.Any(b => b.Name == "frenzy_charge");
         bool hasWarcry = buffs.Any(b => b.Name == "warcry_physical_dark_whispers");
@@ -161,6 +201,7 @@ public sealed class EviscerateRotation : RotationBase {
             eviscerate.CanUse() && eviscerate.LastSendMS > 500);
 
         var action = EviscerateDecision.Choose(state);
+        _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, warcry={state.CanWarcry}";
         var skill = action switch {
             EviscerateAction.Dash => dash,
             EviscerateAction.Warcry => warcry,

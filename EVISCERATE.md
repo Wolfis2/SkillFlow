@@ -29,3 +29,7 @@ detection, Sandblast availability (including Glory), and that Eviscerate is
 not interrupted. Increase the extra cast protection if needed. The combat log
 and debug monitor show the selected actions; stop using the rotation if any
 behaviour is unexpected.
+
+Enable **Show Eviscerate diagnostics** to inspect live buff IDs, skill
+readiness and the last rotation decision while troubleshooting. The displayed
+decision is retained after releasing the trigger.
