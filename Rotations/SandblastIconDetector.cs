@@ -3,8 +3,8 @@ using System.Drawing;
 namespace SkillFlow;
 
 internal sealed class SandblastIconDetector {
-    internal readonly record struct Measurements(double Top, double Bottom, double Left, double Dark) {
-        public bool IsFull => Top >= 0.90 && Bottom >= 0.20 && Left >= 0.20 && Dark >= 0.15;
+    internal readonly record struct Measurements(double Top, double Bottom, double Left, double Dark, double Glow) {
+        public bool IsFull => Top >= 0.25 && Bottom >= 0.15 && Left >= 0.10 && Dark >= 0.15 && Glow >= 0.30;
     }
 
     private long _nextSample;
@@ -34,13 +34,16 @@ internal sealed class SandblastIconDetector {
             Fraction(width, height, pixel, 0.30, 0.035, 0.49, 0.065, IsGold),
             Fraction(width, height, pixel, 0.12, 0.89, 0.45, 0.99, IsGold),
             Fraction(width, height, pixel, 0.03, 0.18, 0.12, 0.70, IsGold),
-            Fraction(width, height, pixel, 0.18, 0.30, 0.42, 0.70, IsDark));
+            Fraction(width, height, pixel, 0.18, 0.30, 0.42, 0.70, IsDark),
+            Fraction(width, height, pixel, 0.56, 0.32, 0.77, 0.59, IsGlow));
     }
 
     private static bool IsGold(Color c) =>
         c.R >= 155 && c.G >= 135 && c.R >= c.B + 40 && c.G >= c.B + 30;
 
     private static bool IsDark(Color c) => Math.Max(c.R, Math.Max(c.G, c.B)) < 110;
+
+    private static bool IsGlow(Color c) => c.R >= 235 && c.G >= 220 && c.B >= 160;
 
     private static double Fraction(int width, int height, Func<int, int, Color> pixel,
         double x1, double y1, double x2, double y2, Func<Color, bool> matches) {

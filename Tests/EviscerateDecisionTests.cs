@@ -43,12 +43,20 @@ CheckIcon("full ring", true, true, true, true);
 CheckIcon("missing top ring", false, true, true, false);
 CheckIcon("missing bottom ring", true, false, true, false);
 CheckIcon("missing left ring", true, true, false, false);
+CheckIcon("partial ring without full glow", true, true, true, false, glow: false);
+if (!SandblastIconDetector.IsFull(100, 100, (x, y) => {
+    if (x >= 56 && x < 77 && y >= 32 && y < 59) return Color.White;
+    bool ring = (x >= 30 && x < 37 && y >= 3 && y < 6) ||
+        (x >= 12 && x < 22 && y >= 89 && y < 99) ||
+        (x >= 3 && x < 5 && y >= 18 && y < 70);
+    return ring ? Color.FromArgb(210, 190, 80) : Color.Black;
+})) throw new Exception("A full icon with partially obscured gold highlights should be recognized.");
 if (SandblastIconDetector.IsFull(100, 100, (x, y) => {
     bool ring = (x >= 30 && x < 46 && y >= 3 && y < 6) ||
         (x >= 12 && x < 45 && y >= 89 && y < 99) ||
         (x >= 3 && x < 12 && y >= 18 && y < 70);
     return ring ? Color.FromArgb(210, 190, 80) : Color.Black;
-})) throw new Exception("A gap near the end of the Glory ring must not be treated as full.");
+})) throw new Exception("A nearly full ring without its full-Glory glow must not be treated as full.");
 if (SandblastIconDetector.IsFull(40, 40, (_, _) => Color.Gold))
     throw new Exception("A solid yellow obstruction must not be treated as a full icon.");
 if (SandblastIconDetector.IsFull(12, 12, (_, _) => Color.Gold))
@@ -77,8 +85,9 @@ static void CheckLockout(string name, EviscerateAction action, int castTime, int
     if (actual != expected) throw new Exception($"{name}: expected {expected}, got {actual}");
 }
 
-static void CheckIcon(string name, bool top, bool bottom, bool left, bool expected) {
+static void CheckIcon(string name, bool top, bool bottom, bool left, bool expected, bool glow = true) {
     var actual = SandblastIconDetector.IsFull(100, 100, (x, y) => {
+        if (glow && x >= 56 && x < 77 && y >= 32 && y < 59) return Color.White;
         bool ring = (top && x >= 30 && x < 49 && y >= 3 && y < 6) ||
             (bottom && x >= 12 && x < 45 && y >= 89 && y < 99) ||
             (left && x >= 3 && x < 12 && y >= 18 && y < 70);

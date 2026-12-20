@@ -249,7 +249,7 @@ public sealed class EviscerateRotation : RotationBase {
             graphics.CopyFromScreen(position.X, position.Y, 0, 0, new System.Drawing.Size(width, height));
             var measurement = SandblastIconDetector.Measure(width, height, bitmap.GetPixel);
             _iconSampleAt = Environment.TickCount64;
-            _iconMetrics = $"rect={x},{y},{width},{height}; top={measurement.Top:F2}, bottom={measurement.Bottom:F2}, left={measurement.Left:F2}, dark={measurement.Dark:F2}";
+            _iconMetrics = $"rect={x},{y},{width},{height}; top={measurement.Top:F2}, bottom={measurement.Bottom:F2}, left={measurement.Left:F2}, dark={measurement.Dark:F2}, glow={measurement.Glow:F2}";
             SetIconStatus(measurement.IsFull ? "Full-looking icon" : "Not full or icon obscured");
             return measurement.IsFull;
         } catch (System.Runtime.InteropServices.ExternalException ex) {
