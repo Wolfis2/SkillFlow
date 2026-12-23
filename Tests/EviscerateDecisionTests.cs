@@ -61,6 +61,23 @@ CheckLockout("low latency preserves protection", EviscerateAction.Engage, 350, 3
 CheckLockout("high latency extends protection", EviscerateAction.Engage, 350, 300, 535, latency: 175, random: 10);
 CheckLockout("existing protection covers latency", EviscerateAction.Eviscerate, 350, 300, 660, latency: 150, random: 10);
 CheckLockout("random delay is bounded", EviscerateAction.Engage, 350, 300, 430, random: 500);
+if (EviscerateDecision.EffectiveCastTimeMs(100000, true, 1000) != 1000 ||
+    EviscerateDecision.EffectiveCastTimeMs(100000, false, 1000) != 100000 ||
+    EviscerateDecision.EffectiveCastTimeMs(450, true, 1000) != 450 ||
+    EviscerateDecision.EffectiveCastTimeMs(99999, true, 1000) != 99999 ||
+    EviscerateDecision.EffectiveCastTimeMs(100000, true, 0) != 250)
+    throw new Exception("Only the observed broken cast time should use the enabled, bounded fallback.");
+if (EviscerateDecision.MaximumGlory(100, 200) != 100 ||
+    EviscerateDecision.MaximumGlory(0, 0) != 0 ||
+    EviscerateDecision.MaximumGlory(0, 100) != 100 ||
+    EviscerateDecision.MaximumGlory(0, 999) != 500)
+    throw new Exception("Glory must prefer the reported maximum, with a bounded opt-in fallback.");
+Check("unavailable maximum does not cast Sandblast", ready with {
+    CanSandblast = EviscerateDecision.GloryIsFull(100, EviscerateDecision.MaximumGlory(0, 0))
+}, EviscerateAction.Engage);
+Check("configured missing maximum permits full Sandblast", ready with {
+    CanSandblast = EviscerateDecision.GloryIsFull(100, EviscerateDecision.MaximumGlory(0, 100))
+}, EviscerateAction.Sandblast);
 CheckInfernal("initial pack", true, 3, false, long.MaxValue, 0, true);
 CheckInfernal("initial boss", true, 1, true, long.MaxValue, 0, true);
 CheckInfernal("small trash group waits", true, 2, false, long.MaxValue, 0, false);

@@ -51,6 +51,14 @@ active. Sandblast is skipped if its current or maximum Glory is unavailable.
 Native Glory entries are matched to Sandblast by their reported skill address,
 not the component dictionary key. Ambiguous or invalid readings are ignored.
 Use an ExileCore2 version with the fixed Glory component (2a18 or later).
+After PoE 2 patch 1.0.1, an outdated ExileCore2 may report a 100-second cast
+time and no maximum Glory. The temporary cast-time fallback replaces only that
+100-second reading with a configurable 1000 ms default, followed by the normal
+cast protection. Disable the fallback or adjust it if it interrupts your skills.
+The optional temporary Sandblast maximum defaults to 0 (off); only set it to
+your actual maximum Glory when the host cannot report it. An incorrect value
+can trigger Sandblast too early. The reported maximum takes precedence once
+available. Update ExileCore2 when a compatible version is released.
 Near a hostile enemy, the rotation approaches with Rending Dash when enabled
 and sufficiently far away, refreshes enabled warcries, and alternates Engage without Frenzy charges with
 Eviscerate when charged. It waits while a skill is in use; Engage has a shorter

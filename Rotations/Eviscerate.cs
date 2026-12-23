@@ -43,12 +43,17 @@ public sealed class EviscerateRotation : RotationBase {
         public bool CompensateForLatency = true;
         public int RandomDelayMaxMs = 10;
         public bool ShowDiagnostics = false;
+        public bool UsePatchCastTimeFallback = true;
+        public int PatchFallbackCastTimeMs = 1000;
+        public int PatchFallbackMaximumGlory = 0;
     }
 
     public RotationSettings Settings = new();
     private readonly Dictionary<SkillSetting, Skill> _skills = new();
     private string _lastDecision = "Waiting for trigger";
     private bool _latencyErrorLogged;
+    private bool _patchCastTimeWarningLogged;
+    private bool _patchGloryWarningLogged;
     private int _attacksSinceInfernalCry;
 
     private sealed class Skill : RotationSkillBase {
@@ -89,6 +94,10 @@ public sealed class EviscerateRotation : RotationBase {
         ImGui.SliderInt("Enemy search radius at cursor", ref Settings.TargetRadius, 5, 50);
         ImGui.SliderInt("Extra cast protection (ms)", ref Settings.ExtraCastLockoutMs, 100, 1500);
         ImGui.Checkbox("Compensate for reported latency", ref Settings.CompensateForLatency);
+        ImGui.Checkbox("Temporary: replace broken 100-second cast times", ref Settings.UsePatchCastTimeFallback);
+        ImGui.SliderInt("Temporary fallback cast time (ms)", ref Settings.PatchFallbackCastTimeMs, 250, 3000);
+        ImGui.SliderInt("Temporary Sandblast maximum Glory (0 = off)", ref Settings.PatchFallbackMaximumGlory, 0, 500);
+        ImGui.TextWrapped("Only used when ExileCore reports a 100-second cast or no Glory maximum. Set Glory to your actual maximum; incorrect values may cast Sandblast early.");
         ImGui.SliderInt("Maximum random delay (ms)", ref Settings.RandomDelayMaxMs, 0, 30);
         ImGui.TextWrapped("Random delays do not prevent detection or bans.");
         var player = GameController?.Player;
@@ -247,12 +256,18 @@ public sealed class EviscerateRotation : RotationBase {
                 (s.LifeCost <= 0 || s.LifeCost < life.CurHP) && s.EsCost <= life.CurES);
             if (live != null) {
                 pair.Value.SnapShot(live, life);
-                if (pair.Key == Settings.Sandblast && gloryBySkill != null &&
-                    live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var maximumGlory) &&
-                    maximumGlory > 0) {
+                if (pair.Key == Settings.Sandblast && gloryBySkill != null) {
+                    live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var reportedMaximum);
+                    int maximumGlory = EviscerateDecision.MaximumGlory(reportedMaximum, Settings.PatchFallbackMaximumGlory);
+                    if (reportedMaximum <= 0 && !_patchGloryWarningLogged) {
+                        DBug.Log(maximumGlory > 0
+                            ? $"Sandblast maximum Glory unavailable; using configured temporary maximum {maximumGlory}."
+                            : "Sandblast maximum Glory unavailable; Sandblast is disabled until the host reports it or a temporary maximum is configured.", false);
+                        _patchGloryWarningLogged = true;
+                    }
                     var glory = EviscerateDecision.FindGlory(live.Address,
                         gloryBySkill.Values.Select(info => (info.SkillAddress, info.Glory)));
-                    if (glory.HasValue)
+                    if (glory.HasValue && maximumGlory > 0)
                         sandblastGloryFull = EviscerateDecision.GloryIsFull(glory.Value, maximumGlory);
                 }
             }
@@ -315,8 +330,15 @@ public sealed class EviscerateRotation : RotationBase {
         else if (action is EviscerateAction.Dash or EviscerateAction.Sandblast or
             EviscerateAction.Engage or EviscerateAction.Eviscerate)
             _attacksSinceInfernalCry = Math.Min(_attacksSinceInfernalCry + 1, 20);
-        return skill == null ? null : new RotationAction(skill, action.ToString(),
-            EviscerateDecision.LockoutMs(action, skill.CastTimeMS, Settings.ExtraCastLockoutMs,
+        if (skill == null) return null;
+        int castTime = EviscerateDecision.EffectiveCastTimeMs(skill.CastTimeMS,
+            Settings.UsePatchCastTimeFallback, Settings.PatchFallbackCastTimeMs);
+        if (castTime != skill.CastTimeMS && !_patchCastTimeWarningLogged) {
+            DBug.Log("ExileCore reported a 100-second cast time; using the temporary Eviscerate fallback. Verify timing and update ExileCore when available.", false);
+            _patchCastTimeWarningLogged = true;
+        }
+        return new RotationAction(skill, action.ToString(),
+            EviscerateDecision.LockoutMs(action, castTime, Settings.ExtraCastLockoutMs,
                 latency.Value, Random.Shared.Next(Math.Clamp(Settings.RandomDelayMaxMs, 0, 30) + 1)));
     }
 }

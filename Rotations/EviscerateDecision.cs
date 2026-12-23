@@ -28,6 +28,12 @@ internal static class EviscerateDecision {
         Math.Max(action == EviscerateAction.Engage ? 50 : Math.Clamp(extraProtectionMs, 100, 1500),
             Math.Clamp(latencyMs, 0, 5000)) + Math.Clamp(randomDelayMs, 0, 30);
 
+    public static int EffectiveCastTimeMs(int reportedMs, bool fallbackEnabled, int fallbackMs) =>
+        fallbackEnabled && reportedMs == 100000 ? Math.Clamp(fallbackMs, 250, 3000) : reportedMs;
+
+    public static int MaximumGlory(int reportedMaximum, int fallbackMaximum) =>
+        reportedMaximum > 0 ? reportedMaximum : Math.Clamp(fallbackMaximum, 0, 500);
+
     public static bool GloryIsFull(float glory, int maximum) =>
         maximum > 0 && glory >= maximum;
 
