@@ -154,6 +154,7 @@ public sealed class EviscerateRotation : RotationBase {
             ImGui.TextUnformatted($"Reported latency: {game.IngameState?.ServerData?.Latency.ToString() ?? "unavailable"} ms; compensation: {Settings.CompensateForLatency}");
             ImGui.TextUnformatted($"Estimated attacks since Infernal Cry: {_attacksSinceInfernalCry}");
             ImGui.TextWrapped($"Last decision: {_lastDecision}");
+            ImGui.TextUnformatted($"Engine lockout remaining: {Plugin.Engine.RemainingLockoutMs:F0} ms; last input: {Plugin.Engine.LastInput}");
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
             var buffs = player.Buffs
@@ -174,7 +175,7 @@ public sealed class EviscerateRotation : RotationBase {
                     continue;
                 }
                 foreach (var skill in matching) {
-                    ImGui.TextUnformatted($"{setting.Id}: bar={skill.IsOnSkillBar}, usable={skill.CanBeUsed}, weapon={skill.CanBeUsedWithWeapon}, using={skill.IsUsing}, mana={skill.Cost}, life={skill.LifeCost}, ES={skill.EsCost}");
+                    ImGui.TextUnformatted($"{setting.Id}: bar={skill.IsOnSkillBar}, usable={skill.CanBeUsed}, weapon={skill.CanBeUsedWithWeapon}, using={skill.IsUsing}, mana={skill.Cost}, life={skill.LifeCost}, ES={skill.EsCost}, cast={skill.CastTime.TotalMilliseconds:F0} ms");
                     if (setting == Settings.Sandblast) {
                         ImGui.TextUnformatted($"Sandblast: allowed={skill.AllowedToCast}, remaining uses={skill.RemainingUses}, cooldown={skill.IsOnCooldown}");
                         ImGui.TextUnformatted($"Sandblast skill: address=0x{skill.Address:X}, id={skill.Id}/{skill.Id2}");

@@ -110,6 +110,8 @@ public sealed class Engine : PluginModule {
 
     public Keys HeldKey => _currentlyHeldKey;
     public RotationSkillBase HeldSkill => _currentlyHeldSkill;
+    public float RemainingLockoutMs => _inputLockoutTimer;
+    public string LastInput { get; private set; } = "none";
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeInput {
@@ -215,6 +217,7 @@ public sealed class Engine : PluginModule {
     }
 
     private void ExecuteInputBehavior(RotationAction action) {
+        LastInput = $"{action.Name} ({action.Key}), lockout={action.LockoutDuration} ms";
         if (action.Behavior == ActionBehavior.KeyRelease) {
             LogAction(action);
             SafeReleaseCurrentKey();
