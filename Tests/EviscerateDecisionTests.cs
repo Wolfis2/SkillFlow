@@ -1,4 +1,5 @@
 using SkillFlow;
+using System.Drawing;
 
 var ready = new EviscerateState(
     Trigger: true, Safe: true, Target: true, SkillInUse: false,
@@ -117,6 +118,43 @@ if (EviscerateDecision.FindGlory(0x2000, gloryEntries.Values) != null ||
     EviscerateDecision.FindGlory(0x2000, new[] { (0x2000L, float.NaN) }) != null ||
     EviscerateDecision.FindGlory(0x2000, new[] { (0x2000L, -1f) }) != null)
     throw new Exception("Ambiguous or invalid Glory readings must be rejected.");
+foreach (int size in new[] { 24, 48, 96 }) {
+    bool IsFull(bool glow, bool blue) => SandblastIconDetector.IsFull(size, size, (x, y) => {
+        double nx = (double)x / size, ny = (double)y / size;
+        if (glow && nx >= 0.56 && nx < 0.77 && ny >= 0.32 && ny < 0.59) return Color.White;
+        bool top = nx >= 0.30 && nx < 0.49 && ny >= 0.035 && ny < 0.08;
+        bool left = nx >= 0.03 && nx < 0.12 && ny >= 0.18 && ny < 0.70;
+        bool bottom = nx >= 0.12 && nx < 0.45 && ny >= 0.89 && ny < 0.99;
+        return top || left || bottom
+            ? blue && (top || left) ? Color.FromArgb(80, 190, 210) : Color.FromArgb(210, 190, 80)
+            : Color.Black;
+    });
+    if (!IsFull(true, false) || !IsFull(true, true) || IsFull(false, true))
+        throw new Exception($"Scaled icon classification failed at {size}px.");
+}
+if (SandblastIconDetector.IsFull(40, 40, (_, _) => Color.Gold) ||
+    SandblastIconDetector.IsFull(12, 12, (_, _) => Color.Gold))
+    throw new Exception("Obscured or undersized icons must not be treated as full.");
+var detector = new SandblastIconDetector();
+if (!detector.Poll(1000, () => true) || detector.Confirmed ||
+    detector.Poll(1099, () => true) || !detector.Poll(1100, () => true) || !detector.Confirmed)
+    throw new Exception("A full icon requires two samples at least 100ms apart.");
+detector.MarkCast();
+detector.Poll(1200, () => true);
+detector.Poll(1300, () => true);
+if (detector.Confirmed || !detector.WaitingForConsumption)
+    throw new Exception("A persistently full icon must not repeatedly trigger Sandblast.");
+detector.ResetSamples();
+detector.Poll(1400, () => false);
+detector.Poll(1500, () => null);
+detector.Poll(1600, () => false);
+if (!detector.WaitingForConsumption)
+    throw new Exception("A failed read must not confirm icon consumption.");
+detector.Poll(1700, () => false);
+detector.Poll(1800, () => true);
+detector.Poll(1900, () => true);
+if (detector.WaitingForConsumption || !detector.Confirmed)
+    throw new Exception("Two non-full samples followed by two full samples must rearm Sandblast.");
 Console.WriteLine("All Eviscerate decision tests passed.");
 
 static void Check(string name, EviscerateState state, EviscerateAction expected) {
