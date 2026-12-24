@@ -413,7 +413,7 @@ public sealed class EviscerateRotation : RotationBase {
             infernalReady);
 
         var action = EviscerateDecision.Choose(state);
-        if (action == EviscerateAction.Sandblast && iconGloryFull) _iconDetector.MarkCast();
+        if (action == EviscerateAction.Sandblast && iconGloryFull) _iconDetector.MarkCast(Environment.TickCount64);
         _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         var skill = action switch {
             EviscerateAction.Dash => dash,

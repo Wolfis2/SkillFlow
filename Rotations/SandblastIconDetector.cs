@@ -11,6 +11,7 @@ internal sealed class SandblastIconDetector {
     private int _fullSamples;
     private int _notFullSamples;
     private bool _waitingForConsumption;
+    private long _lastCastAt;
 
     public bool Confirmed => _fullSamples >= 2 && !_waitingForConsumption;
     public bool WaitingForConsumption => _waitingForConsumption;
@@ -21,8 +22,9 @@ internal sealed class SandblastIconDetector {
         _notFullSamples = 0;
     }
 
-    public void MarkCast() {
+    public void MarkCast(long now) {
         _waitingForConsumption = true;
+        _lastCastAt = now;
         ResetSamples();
     }
 
@@ -36,6 +38,8 @@ internal sealed class SandblastIconDetector {
         } else if (full.Value) {
             _notFullSamples = 0;
             _fullSamples = Math.Min(_fullSamples + 1, 2);
+            if (_waitingForConsumption && _fullSamples >= 2 && now - _lastCastAt >= 3000)
+                _waitingForConsumption = false;
         } else {
             _fullSamples = 0;
             _notFullSamples = Math.Min(_notFullSamples + 1, 2);

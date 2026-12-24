@@ -139,7 +139,7 @@ var detector = new SandblastIconDetector();
 if (!detector.Poll(1000, () => true) || detector.Confirmed ||
     detector.Poll(1099, () => true) || !detector.Poll(1100, () => true) || !detector.Confirmed)
     throw new Exception("A full icon requires two samples at least 100ms apart.");
-detector.MarkCast();
+detector.MarkCast(1100);
 detector.Poll(1200, () => true);
 detector.Poll(1300, () => true);
 if (detector.Confirmed || !detector.WaitingForConsumption)
@@ -155,6 +155,22 @@ detector.Poll(1800, () => true);
 detector.Poll(1900, () => true);
 if (detector.WaitingForConsumption || !detector.Confirmed)
     throw new Exception("Two non-full samples followed by two full samples must rearm Sandblast.");
+detector.MarkCast(2000);
+detector.Poll(4800, () => true);
+detector.Poll(4900, () => true);
+if (detector.Confirmed || !detector.WaitingForConsumption)
+    throw new Exception("A full icon must not immediately retrigger after an attempted cast.");
+detector.Poll(5000, () => true);
+if (!detector.Confirmed || detector.WaitingForConsumption)
+    throw new Exception("A still-full icon must allow a bounded retry after three seconds.");
+detector.MarkCast(5000);
+detector.Poll(8000, () => null);
+detector.Poll(8100, () => true);
+if (detector.Confirmed)
+    throw new Exception("A failed read and one full sample must not authorize a retry.");
+detector.Poll(8200, () => true);
+if (!detector.Confirmed)
+    throw new Exception("A retry requires two valid full samples after a failed read.");
 Console.WriteLine("All Eviscerate decision tests passed.");
 
 static void Check(string name, EviscerateState state, EviscerateAction expected) {

@@ -52,8 +52,10 @@ icon fallback checks the visible Sandblast skill icon instead. It samples only
 while the trigger is held and the game is foreground; images are not saved.
 The host must still locate the icon correctly. Obscured icons, display changes,
 and visual effects can prevent or misidentify detection. Two matching samples
-confirm a full icon; after a cast, two non-full samples are required before
-another icon-triggered cast. Disable **Experimental: detect Sandblast Glory
+confirm a full icon; after an attempted cast, two non-full samples rearm it.
+If the icon remains full, a retry is allowed after three seconds, with fresh
+confirmation, so a failed cast or missed consumption cannot block it forever.
+Disable **Experimental: detect Sandblast Glory
 from its icon** if behavior is unexpected.
 Native Glory entries are matched to Sandblast by their reported skill address,
 not the component dictionary key. Ambiguous or invalid readings are ignored.
