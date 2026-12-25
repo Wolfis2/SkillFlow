@@ -51,6 +51,7 @@ public sealed class EviscerateRotation : RotationBase {
     public RotationSettings Settings = new();
     private readonly Dictionary<SkillSetting, Skill> _skills = new();
     private string _lastDecision = "Waiting for trigger";
+    private string _lastAttackDiagnostics = "No attack evaluation recorded";
     private bool _latencyErrorLogged;
     private bool _patchCastTimeWarningLogged;
     private bool _patchGloryWarningLogged;
@@ -163,6 +164,7 @@ public sealed class EviscerateRotation : RotationBase {
             ImGui.TextUnformatted($"Reported latency: {game.IngameState?.ServerData?.Latency.ToString() ?? "unavailable"} ms; compensation: {Settings.CompensateForLatency}");
             ImGui.TextUnformatted($"Estimated attacks since Infernal Cry: {_attacksSinceInfernalCry}");
             ImGui.TextWrapped($"Last decision: {_lastDecision}");
+            ImGui.TextWrapped($"Last attack evaluation: {_lastAttackDiagnostics}");
             ImGui.TextUnformatted($"Engine lockout remaining: {Plugin.Engine.RemainingLockoutMs:F0} ms; last input: {Plugin.Engine.LastInput}");
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
@@ -312,6 +314,19 @@ public sealed class EviscerateRotation : RotationBase {
 
         var action = EviscerateDecision.Choose(state);
         _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
+        if (Settings.ShowDiagnostics) {
+            string DescribeAttack(SkillSetting setting, Skill snapshot) {
+                var matching = actorSkills.Where(s => s.Name == setting.Id).ToList();
+                if (matching.Count == 0) return $"{setting.Id}: not found";
+                return $"{setting.Id}: key={setting.Key}, ready={snapshot.CanUse()}, since={snapshot.LastSendMS}ms, " +
+                    $"snapshot mana/ward cost={snapshot.ManaCost}/{snapshot.WardCost}; " +
+                    string.Join("; ", matching.Select(s =>
+                        $"bar={s.IsOnSkillBar}, usable={s.CanBeUsed}, weapon={s.CanBeUsedWithWeapon}, mana/life/ES cost={s.Cost}/{s.LifeCost}/{s.EsCost}"));
+            }
+            _lastAttackDiagnostics = $"target={target?.Rarity.ToString() ?? "none"}, " +
+                $"mana/HP/ES/ward={life.CurMana}/{life.CurHP}/{life.CurES}/{life.Ward.Current}; " +
+                $"{DescribeAttack(Settings.Engage, engage)}; {DescribeAttack(Settings.Eviscerate, eviscerate)}";
+        }
         var skill = action switch {
             EviscerateAction.Dash => dash,
             EviscerateAction.Warcry => warcry,

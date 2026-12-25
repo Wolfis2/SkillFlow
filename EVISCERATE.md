@@ -81,7 +81,7 @@ behaviour is unexpected.
 
 Enable **Show Eviscerate diagnostics** to inspect live buff IDs, skill
 readiness and the last rotation decision while troubleshooting. The displayed
-decision is retained after releasing the trigger.
+decision and attack evaluation are retained after releasing the trigger.
 
 SkillFlow stores rotation settings and rotation backups in `config` inside the
 plugin folder. On first startup it copies missing files from the previous
