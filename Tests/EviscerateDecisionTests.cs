@@ -1,4 +1,5 @@
 using SkillFlow;
+using System.Numerics;
 
 var ready = new EviscerateState(
     Trigger: true, Safe: true, Target: true, SkillInUse: false,
@@ -11,6 +12,13 @@ if (!EviscerateDecision.SkillOnBar(true, 0x1000, barAddresses) ||
     EviscerateDecision.SkillOnBar(false, 0x1000, barAddresses) ||
     EviscerateDecision.SkillOnBar(false, 0, new HashSet<long> { 0 }))
     throw new Exception("A false skill-bar flag may only be overridden by a matching, nonzero skill address.");
+if (!EviscerateDecision.ScreenTargetNearCursor(new Vector2(500, 500), new Vector2(500, 580), 1920, 1080, 20) ||
+    EviscerateDecision.ScreenTargetNearCursor(new Vector2(500, 500), new Vector2(500, 590), 1920, 1080, 20) ||
+    !EviscerateDecision.ScreenTargetNearCursor(new Vector2(1000, 1000), new Vector2(1000, 1160), 3840, 2160, 20) ||
+    EviscerateDecision.ScreenTargetNearCursor(new Vector2(100, 100), Vector2.Zero, 1920, 1080, 20) ||
+    EviscerateDecision.ScreenTargetNearCursor(new Vector2(float.NaN, 100), new Vector2(100, 100), 1920, 1080, 20) ||
+    EviscerateDecision.ScreenTargetNearCursor(new Vector2(500, 500), new Vector2(500, 580), 1920, 1080, 5))
+    throw new Exception("Screen targeting must be resolution-scaled, bounded, and reject invalid positions.");
 Check("generate charge", ready, EviscerateAction.Engage);
 Check("spend charge", ready with { HasFrenzy = true }, EviscerateAction.Eviscerate);
 Check("do not engage with a charge if Eviscerate is unavailable",

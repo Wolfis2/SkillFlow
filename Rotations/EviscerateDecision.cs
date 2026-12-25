@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SkillFlow;
 
 internal enum EviscerateAction { None, Dash, Warcry, InfernalCry, Sandblast, Engage, Eviscerate }
@@ -11,6 +13,17 @@ internal readonly record struct EviscerateState(
 internal static class EviscerateDecision {
     public static bool SkillOnBar(bool reportedOnBar, long skillAddress, IReadOnlySet<long> barAddresses) =>
         reportedOnBar || (skillAddress != 0 && barAddresses.Contains(skillAddress));
+
+    public static bool ScreenTargetNearCursor(Vector2 cursor, Vector2 target, float width, float height, int radius) {
+        if (!float.IsFinite(width) || !float.IsFinite(height) || width <= 0 || height <= 0 ||
+            !float.IsFinite(cursor.X) || !float.IsFinite(cursor.Y) ||
+            !float.IsFinite(target.X) || !float.IsFinite(target.Y) ||
+            cursor.X < 0 || cursor.Y < 0 || cursor.X >= width || cursor.Y >= height ||
+            target == Vector2.Zero || target.X < 0 || target.Y < 0 || target.X >= width || target.Y >= height)
+            return false;
+        float maxDistance = height * 0.08f * Math.Clamp(radius, 5, 50) / 20f;
+        return Vector2.DistanceSquared(cursor, target) <= maxDistance * maxDistance;
+    }
 
     public static EviscerateAction Choose(EviscerateState s) {
         if (!s.Trigger || !s.Safe || s.SkillInUse)

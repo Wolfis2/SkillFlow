@@ -57,6 +57,7 @@ public sealed class EviscerateRotation : RotationBase {
     private bool _patchCastTimeWarningLogged;
     private bool _patchGloryWarningLogged;
     private bool _skillBarWarningLogged;
+    private bool _cursorWarningLogged;
     private int _attacksSinceInfernalCry;
 
     private sealed class Skill : RotationSkillBase {
@@ -220,8 +221,26 @@ public sealed class EviscerateRotation : RotationBase {
         var serverData = game?.IngameState?.ServerData;
         if (game == null || serverData == null) return null;
         var cursor = serverData.WorldMousePosition.WorldToGrid();
-        return game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster &&
-                !e.IsDead && !e.IsHidden && e.IsHostile && Vector2.Distance(e.GridPos, cursor) <= Settings.TargetRadius)
+        var hostiles = game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster &&
+            !e.IsDead && !e.IsHidden && e.IsHostile);
+        if (cursor == Vector2.Zero || !float.IsFinite(cursor.X) || !float.IsFinite(cursor.Y)) {
+            if (!_cursorWarningLogged) {
+                DBug.Log("World cursor position unavailable; using screen-space target selection.", false);
+                _cursorWarningLogged = true;
+            }
+            if (game.Window == null || game.IngameState?.Camera == null ||
+                !DXT.Mouse.GetCursorPos(out var mouse)) return null;
+            var window = game.Window.GetWindowRectangleTimeCache;
+            var screenCursor = new Vector2(mouse.X - window.TopLeft.X, mouse.Y - window.TopLeft.Y);
+            return hostiles.Select(e => (Entity: e, Screen: game.IngameState.Camera.WorldToScreen(e.Pos)))
+                .Where(e => EviscerateDecision.ScreenTargetNearCursor(screenCursor, e.Screen,
+                    window.Width, window.Height, Settings.TargetRadius))
+                .OrderByDescending(e => e.Entity.TryGetComponent<Targetable>(out var t) && t.isTargeted)
+                .ThenBy(e => Vector2.DistanceSquared(e.Screen, screenCursor))
+                .Select(e => e.Entity).FirstOrDefault();
+        }
+        _cursorWarningLogged = false;
+        return hostiles.Where(e => Vector2.Distance(e.GridPos, cursor) <= Settings.TargetRadius)
             .OrderByDescending(e => e.TryGetComponent<Targetable>(out var t) && t.isTargeted)
             .ThenBy(e => Vector2.Distance(e.GridPos, cursor)).FirstOrDefault();
     }

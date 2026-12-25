@@ -20,6 +20,9 @@ Whispers with Infernal Cry at higher investment. Slicing Winds is not
 automated. If Core reports a false on-bar flag, the rotation also accepts an
 exact matching skill address in Core's skill-bar entries; normal usability,
 weapon and resource checks still apply.
+If Core reports a zero or invalid world cursor position, targeting temporarily
+uses the game camera and cursor's screen position to find a nearby visible
+hostile instead. The cursor search radius also adjusts this screen-space range.
 
 By default, Whispers is used only when the selected target is rare or unique
 (including bosses classified as unique). Enable **Use Whispers on normal and
