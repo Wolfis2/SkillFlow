@@ -52,6 +52,7 @@ public sealed class EviscerateRotation : RotationBase {
     private readonly Dictionary<SkillSetting, Skill> _skills = new();
     private string _lastDecision = "Waiting for trigger";
     private string _lastAttackDiagnostics = "No attack evaluation recorded";
+    private string _lastTargetDiagnostics = "No target evaluation recorded";
     private bool _latencyErrorLogged;
     private bool _patchCastTimeWarningLogged;
     private bool _patchGloryWarningLogged;
@@ -167,6 +168,7 @@ public sealed class EviscerateRotation : RotationBase {
             ImGui.TextUnformatted($"Estimated attacks since Infernal Cry: {_attacksSinceInfernalCry}");
             ImGui.TextWrapped($"Last decision: {_lastDecision}");
             ImGui.TextWrapped($"Last attack evaluation: {_lastAttackDiagnostics}");
+            ImGui.TextWrapped($"Last target evaluation: {_lastTargetDiagnostics}");
             ImGui.TextUnformatted($"Engine lockout remaining: {Plugin.Engine.RemainingLockoutMs:F0} ms; last input: {Plugin.Engine.LastInput}");
             var target = FindTarget();
             ImGui.TextUnformatted($"Target near cursor: {target?.Rarity.ToString() ?? "none"}");
@@ -325,6 +327,24 @@ public sealed class EviscerateRotation : RotationBase {
         var action = EviscerateDecision.Choose(state);
         _lastDecision = $"{action}; frenzy={hasFrenzy}, inUse={state.SkillInUse}, engage={state.CanEngage}, eviscerate={state.CanEviscerate}, whispers={state.CanWarcry}, infernal={infernalReady}, nearby={nearby.Count}, sandblast={state.CanSandblast}, gloryFull={sandblastGloryFull}";
         if (Settings.ShowDiagnostics) {
+            var serverData = game.IngameState?.ServerData;
+            if (serverData == null) {
+                _lastTargetDiagnostics = "Server data unavailable";
+            } else {
+                var cursor = serverData.WorldMousePosition.WorldToGrid();
+                var monsters = game.Entities.Where(e => e != null && e.IsValid && e.Type == EntityType.Monster)
+                    .Select(e => (Entity: e, Distance: Vector2.Distance(e.GridPos, cursor),
+                        Targeted: e.TryGetComponent<Targetable>(out var t) && t.isTargeted))
+                    .ToList();
+                string DescribeMonster((Entity Entity, float Distance, bool Targeted) monster) =>
+                    $"{monster.Entity.Rarity} dist={monster.Distance:F1}, hostile={monster.Entity.IsHostile}, " +
+                    $"hidden={monster.Entity.IsHidden}, dead={monster.Entity.IsDead}, targeted={monster.Targeted}";
+                var nearest = monsters.OrderBy(m => m.Distance).Take(1).ToList();
+                var targeted = monsters.Where(m => m.Targeted).OrderBy(m => m.Distance).Take(1).ToList();
+                _lastTargetDiagnostics = $"cursor={cursor}, player={player.GridPos}, radius={Settings.TargetRadius}; " +
+                    $"nearest={(nearest.Count == 0 ? "none" : DescribeMonster(nearest[0]))}; " +
+                    $"targeted={(targeted.Count == 0 ? "none" : DescribeMonster(targeted[0]))}";
+            }
             string DescribeAttack(SkillSetting setting, Skill snapshot) {
                 var matching = actorSkills.Where(s => s.Name == setting.Id).ToList();
                 if (matching.Count == 0) return $"{setting.Id}: not found";
