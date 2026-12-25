@@ -17,7 +17,9 @@ list. Whispers, Infernal Cry, Sandblast and Rending Dash must be selected
 manually. An unselected or unavailable skill is skipped. Whispers and Infernal
 Cry can be enabled independently; the build guide recommends replacing
 Whispers with Infernal Cry at higher investment. Slicing Winds is not
-automated.
+automated. If Core reports a false on-bar flag, the rotation also accepts an
+exact matching skill address in Core's skill-bar entries; normal usability,
+weapon and resource checks still apply.
 
 By default, Whispers is used only when the selected target is rare or unique
 (including bosses classified as unique). Enable **Use Whispers on normal and

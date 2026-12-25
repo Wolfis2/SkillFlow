@@ -9,6 +9,9 @@ internal readonly record struct EviscerateState(
     bool CanInfernalCry = false);
 
 internal static class EviscerateDecision {
+    public static bool SkillOnBar(bool reportedOnBar, long skillAddress, IReadOnlySet<long> barAddresses) =>
+        reportedOnBar || (skillAddress != 0 && barAddresses.Contains(skillAddress));
+
     public static EviscerateAction Choose(EviscerateState s) {
         if (!s.Trigger || !s.Safe || s.SkillInUse)
             return EviscerateAction.None;

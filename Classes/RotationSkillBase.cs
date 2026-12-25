@@ -48,10 +48,14 @@ public abstract class RotationSkillBase {
         _canUse = false;
     }
     public virtual void SnapShot(ActorSkill skill, Life player_life) {
+        SnapShot(skill, player_life, skill.IsOnSkillBar);
+    }
+
+    protected void SnapShot(ActorSkill skill, Life player_life, bool isOnSkillBar) {
         if (skill.Stats.TryGetValue(GameStat.ManaCost, out var manaCost)) ManaCost = manaCost;
         if (skill.Stats.TryGetValue(GameStat.WardCost2, out var wardCost)) WardCost = wardCost;
 
-        IsOnSkillBar = skill.IsOnSkillBar;
+        IsOnSkillBar = isOnSkillBar;
         Exists = true;
 
         _skill_CanBeUsed = skill.CanBeUsed;

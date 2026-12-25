@@ -5,6 +5,12 @@ var ready = new EviscerateState(
     HasFrenzy: false, HasWarcry: true,
     CanDash: false, CanWarcry: true, CanSandblast: false, CanEngage: true, CanEviscerate: true);
 
+var barAddresses = new HashSet<long> { 0x2000 };
+if (!EviscerateDecision.SkillOnBar(true, 0x1000, barAddresses) ||
+    !EviscerateDecision.SkillOnBar(false, 0x2000, barAddresses) ||
+    EviscerateDecision.SkillOnBar(false, 0x1000, barAddresses) ||
+    EviscerateDecision.SkillOnBar(false, 0, new HashSet<long> { 0 }))
+    throw new Exception("A false skill-bar flag may only be overridden by a matching, nonzero skill address.");
 Check("generate charge", ready, EviscerateAction.Engage);
 Check("spend charge", ready with { HasFrenzy = true }, EviscerateAction.Eviscerate);
 Check("do not engage with a charge if Eviscerate is unavailable",

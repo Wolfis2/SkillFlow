@@ -55,12 +55,14 @@ public sealed class EviscerateRotation : RotationBase {
     private bool _latencyErrorLogged;
     private bool _patchCastTimeWarningLogged;
     private bool _patchGloryWarningLogged;
+    private bool _skillBarWarningLogged;
     private int _attacksSinceInfernalCry;
 
     private sealed class Skill : RotationSkillBase {
         private readonly SkillSetting _settings;
         public override Keys Key => _settings.Key;
         public Skill(string name, SkillSetting settings) : base(name, settings.Id) => _settings = settings;
+        public void SnapShotOnBar(ActorSkill skill, Life life) => SnapShot(skill, life, true);
     }
 
     public override void Initialize() {
@@ -246,6 +248,9 @@ public sealed class EviscerateRotation : RotationBase {
         _latencyErrorLogged = false;
 
         var actorSkills = actor.ActorSkills.ToList();
+        var barAddresses = ui.SkillBar?.Skills
+            .Where(s => s?.Skill != null && s.Skill.Address != 0)
+            .Select(s => s.Skill.Address).ToHashSet() ?? new HashSet<long>();
         var gloryBySkill = player.TryGetHashComponent<GloryComponent>(out var gloryComponent)
             ? gloryComponent.GloryBySkillAddress : null;
         bool sandblastGloryFull = false;
@@ -253,11 +258,16 @@ public sealed class EviscerateRotation : RotationBase {
             pair.Value.Reset();
             if (string.IsNullOrWhiteSpace(pair.Key.Id) || pair.Key.Key == Keys.None || pair.Key.Key == Settings.Trigger)
                 continue;
-            var live = actorSkills.FirstOrDefault(s => s.Name == pair.Key.Id && s.IsOnSkillBar &&
+            var live = actorSkills.FirstOrDefault(s => s.Name == pair.Key.Id &&
+                EviscerateDecision.SkillOnBar(s.IsOnSkillBar, s.Address, barAddresses) &&
                 s.CanBeUsed && s.CanBeUsedWithWeapon && s.Cost <= life.CurMana &&
                 (s.LifeCost <= 0 || s.LifeCost < life.CurHP) && s.EsCost <= life.CurES);
             if (live != null) {
-                pair.Value.SnapShot(live, life);
+                if (!live.IsOnSkillBar && !_skillBarWarningLogged) {
+                    DBug.Log("A skill-bar entry matched a configured skill whose on-bar flag was false; using the matching entry.", false);
+                    _skillBarWarningLogged = true;
+                }
+                pair.Value.SnapShotOnBar(live, life);
                 if (pair.Key == Settings.Sandblast && gloryBySkill != null) {
                     live.Stats.TryGetValue(GameStat.VirtualMaximumAmountOfGlory, out var reportedMaximum);
                     int maximumGlory = EviscerateDecision.MaximumGlory(reportedMaximum, Settings.PatchFallbackMaximumGlory);
@@ -321,7 +331,7 @@ public sealed class EviscerateRotation : RotationBase {
                 return $"{setting.Id}: key={setting.Key}, ready={snapshot.CanUse()}, since={snapshot.LastSendMS}ms, " +
                     $"snapshot mana/ward cost={snapshot.ManaCost}/{snapshot.WardCost}; " +
                     string.Join("; ", matching.Select(s =>
-                        $"bar={s.IsOnSkillBar}, usable={s.CanBeUsed}, weapon={s.CanBeUsedWithWeapon}, mana/life/ES cost={s.Cost}/{s.LifeCost}/{s.EsCost}"));
+                        $"bar={s.IsOnSkillBar}, bar entry={barAddresses.Contains(s.Address)}, usable={s.CanBeUsed}, weapon={s.CanBeUsedWithWeapon}, mana/life/ES cost={s.Cost}/{s.LifeCost}/{s.EsCost}"));
             }
             _lastAttackDiagnostics = $"target={target?.Rarity.ToString() ?? "none"}, " +
                 $"mana/HP/ES/ward={life.CurMana}/{life.CurHP}/{life.CurES}/{life.Ward.Current}; " +
